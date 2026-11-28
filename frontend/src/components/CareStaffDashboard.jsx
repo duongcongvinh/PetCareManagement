@@ -151,13 +151,21 @@ export default function CareStaffDashboard({
 
   // Filtered Orders for Quản Lý Đơn Đặt Hàng tab
   const pendingOrdersList = orders.filter(o => o.status === 'PENDING');
-  const readyToShipOrdersList = orders.filter(o => o.status === 'CONFIRMED' || o.status === 'PAID');
+  const readyToShipOrdersList = orders.filter(o => o.status === 'CONFIRMED' || o.status === 'PAID' || o.status === 'SHIPPED');
+  const shippedOrdersList = orders.filter(o => o.status === 'SHIPPED');
   const deliveredOrdersList = orders.filter(o => o.status === 'DELIVERED' || o.status === 'COMPLETED');
   const cancelledOrdersList = orders.filter(o => o.status === 'CANCELLED');
 
   const filteredManagedOrders = [...orders]
     .filter(o => {
-      const matchStatus = orderStatusFilter === 'ALL' ? true : o.status === orderStatusFilter;
+      const matchStatus =
+        orderStatusFilter === 'ALL'
+          ? true
+          : orderStatusFilter === 'DELIVERED'
+            ? o.status === 'DELIVERED' || o.status === 'COMPLETED'
+            : orderStatusFilter === 'READY'
+              ? o.status === 'CONFIRMED' || o.status === 'PAID' || o.status === 'SHIPPED'
+              : o.status === orderStatusFilter;
       const pm = (o.paymentMethod || '').toLowerCase();
       const matchPay =
         orderPaymentFilter === 'ALL'
@@ -176,7 +184,7 @@ export default function CareStaffDashboard({
       return matchStatus && matchPay && matchQ;
     })
     .sort((a, b) => {
-      const rank = { PENDING: 0, PAID: 1, CONFIRMED: 2, DELIVERED: 3, COMPLETED: 3, CANCELLED: 4 };
+      const rank = { PENDING: 0, PAID: 1, CONFIRMED: 2, SHIPPED: 2, DELIVERED: 3, COMPLETED: 3, CANCELLED: 4 };
       const ra = rank[a.status] ?? 5;
       const rb = rank[b.status] ?? 5;
       if (ra !== rb) return ra - rb;
@@ -456,7 +464,7 @@ export default function CareStaffDashboard({
               <div style={{ fontSize: '1.7rem', fontWeight: 900, color: '#d97706', marginTop: '4px' }}>{pendingOrdersList.length}</div>
               <div style={{ fontSize: '0.73rem', color: '#92400e', marginTop: '2px' }}>Cần nhân viên xử lý ngay</div>
             </div>
-            <div className="glass-panel" onClick={() => setOrderStatusFilter('CONFIRMED')} style={{ padding: '1.15rem', borderLeft: '4px solid #0284c7', cursor: 'pointer' }}>
+            <div className="glass-panel" onClick={() => setOrderStatusFilter('READY')} style={{ padding: '1.15rem', borderLeft: '4px solid #0284c7', cursor: 'pointer' }}>
               <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700 }}>Đã Xác Nhận / Thanh Toán</div>
               <div style={{ fontSize: '1.7rem', fontWeight: 900, color: '#0284c7', marginTop: '4px' }}>{readyToShipOrdersList.length}</div>
               <div style={{ fontSize: '0.73rem', color: '#0369a1', marginTop: '2px' }}>Đang đóng gói &amp; giao hàng</div>
@@ -485,7 +493,7 @@ export default function CareStaffDashboard({
                   { id: 'ALL', label: `Tất cả (${orders.length})` },
                   { id: 'PENDING', label: `Chờ xác nhận (${pendingOrdersList.length})` },
                   { id: 'PAID', label: `Đã thanh toán (${orders.filter(o => o.status === 'PAID').length})` },
-                  { id: 'CONFIRMED', label: `Đã xác nhận (${orders.filter(o => o.status === 'CONFIRMED').length})` },
+                  { id: 'SHIPPED', label: `Đang giao (${shippedOrdersList.length})` },
                   { id: 'DELIVERED', label: `Đã giao hàng (${deliveredOrdersList.length})` },
                   { id: 'CANCELLED', label: `Đã hủy (${cancelledOrdersList.length})` },
                 ].map(f => (
@@ -576,7 +584,7 @@ export default function CareStaffDashboard({
                           <span className={`badge ${
                             order.status === 'PENDING'
                               ? 'badge-pending'
-                              : order.status === 'CONFIRMED'
+                              : order.status === 'CONFIRMED' || order.status === 'SHIPPED'
                                 ? 'badge-info'
                                 : order.status === 'CANCELLED'
                                   ? 'badge-danger'
@@ -588,9 +596,11 @@ export default function CareStaffDashboard({
                                 ? 'Đã xác nhận'
                                 : order.status === 'PAID'
                                   ? 'Đã thanh toán'
-                                  : order.status === 'CANCELLED'
-                                    ? 'Đã hủy'
-                                    : 'Đã giao hàng'}
+                                  : order.status === 'SHIPPED'
+                                    ? 'Đang giao hàng'
+                                    : order.status === 'CANCELLED'
+                                      ? 'Đã hủy'
+                                      : 'Đã giao hàng'}
                           </span>
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>
@@ -627,7 +637,7 @@ export default function CareStaffDashboard({
                                 <X size={13} /> Hủy
                               </button>
                             </div>
-                          ) : (order.status === 'CONFIRMED' || order.status === 'PAID') && onUpdateOrderStatus ? (
+                          ) : (order.status === 'CONFIRMED' || order.status === 'PAID' || order.status === 'SHIPPED') && onUpdateOrderStatus ? (
                             <button
                               type="button"
                               className="btn btn-primary"
