@@ -5,6 +5,7 @@ const getAppointments = async (req, res) => {
     const appointments = await appointmentService.getAppointmentsByUser(req.user);
     return res.json(appointments);
   } catch (error) {
+    console.error('Get appointments error:', error);
     return res.status(500).json({ message: 'Lỗi lấy danh sách lịch hẹn.' });
   }
 };

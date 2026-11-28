@@ -675,12 +675,18 @@ export default function CustomerPortal({
     return matchStatus && matchQ;
   });
 
-  // Always ensure petId is populated with a valid pet
+  // Always ensure petId and serviceId are populated with valid MongoDB records
   useEffect(() => {
     if (myPets.length > 0 && (!bookingForm.petId || !myPets.some(p => p.id === bookingForm.petId))) {
       setBookingForm(prev => ({ ...prev, petId: myPets[0].id }));
     }
   }, [myPets, bookingForm.petId]);
+
+  useEffect(() => {
+    if (services.length > 0 && (!bookingForm.serviceId || !services.some(s => s.id === bookingForm.serviceId))) {
+      setBookingForm(prev => ({ ...prev, serviceId: services[0].id }));
+    }
+  }, [services, bookingForm.serviceId]);
 
   // Tự động chọn khung giờ trống gần nhất khi đổi ngày hoặc mở modal đặt lịch 24/7
   useEffect(() => {

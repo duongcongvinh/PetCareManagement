@@ -1,23 +1,62 @@
 const prisma = require('../config/prisma');
 
-const getAppointmentsByUser = async (user) => {
-  let where = {};
-  if (user.role === 'CUSTOMER') {
-    where.customerId = user.id;
-  } else if (user.role === 'CARE_STAFF') {
-    where.OR = [{ staffId: user.id }, { staffId: null }];
+const buildAppointmentWhere = (user) => {
+  if (user && user.role === 'CUSTOMER') {
+    return { customerId: user.id };
   }
+  // Nhân viên (CARE_STAFF) và Quản trị (ADMIN) xem toàn bộ lịch hẹn của cửa hàng để điều phối,
+  // tránh lỗi Prisma+MongoDB bỏ sót lịch mới chưa có field staffId (isSet: false) hoặc ẩn ca đồng nghiệp.
+  return {};
+};
 
-  return await prisma.appointment.findMany({
-    where,
-    include: {
-      pet: true,
-      customer: { select: { fullName: true, phone: true, email: true } },
-      staff: { select: { fullName: true } },
-      service: true,
-    },
-    orderBy: { appointmentDate: 'desc' },
-  });
+const getAppointmentsByUser = async (user) => {
+  const where = buildAppointmentWhere(user);
+
+  try {
+    return await prisma.appointment.findMany({
+      where,
+      include: {
+        pet: true,
+        customer: { select: { fullName: true, phone: true, email: true } },
+        staff: { select: { fullName: true } },
+        service: true,
+      },
+      orderBy: [{ createdAt: 'desc' }, { appointmentDate: 'desc' }],
+    });
+  } catch (err) {
+    // Fallback an toàn nếu có bản ghi cũ tham chiếu tới pet/service/customer đã bị xóa (tránh lỗi 500 trắng danh sách)
+    console.warn('Appointment relation hydrate fallback:', err.message);
+    const rawApps = await prisma.appointment.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { appointmentDate: 'desc' }],
+    });
+    const petIds = [...new Set(rawApps.map((a) => a.petId).filter(Boolean))];
+    const userIds = [...new Set(rawApps.flatMap((a) => [a.customerId, a.staffId]).filter(Boolean))];
+    const serviceIds = [...new Set(rawApps.map((a) => a.serviceId).filter(Boolean))];
+
+    const [pets, users, services] = await Promise.all([
+      petIds.length ? prisma.pet.findMany({ where: { id: { in: petIds } } }) : [],
+      userIds.length
+        ? prisma.user.findMany({
+            where: { id: { in: userIds } },
+            select: { id: true, fullName: true, phone: true, email: true },
+          })
+        : [],
+      serviceIds.length ? prisma.serviceCatalog.findMany({ where: { id: { in: serviceIds } } }) : [],
+    ]);
+
+    const petMap = new Map(pets.map((p) => [p.id, p]));
+    const userMap = new Map(users.map((u) => [u.id, u]));
+    const serviceMap = new Map(services.map((s) => [s.id, s]));
+
+    return rawApps.map((a) => ({
+      ...a,
+      pet: petMap.get(a.petId) || null,
+      customer: userMap.get(a.customerId) || null,
+      staff: a.staffId ? userMap.get(a.staffId) || null : null,
+      service: serviceMap.get(a.serviceId) || null,
+    }));
+  }
 };
 
 const createNewAppointment = async (
@@ -55,6 +94,7 @@ const createNewAppointment = async (
     data: {
       petId,
       customerId,
+      staffId: null,
       serviceId,
       appointmentDate: targetDate,
       totalPrice: totalPrice !== undefined && totalPrice !== null ? parseFloat(totalPrice) : service?.price || 0,
@@ -62,7 +102,11 @@ const createNewAppointment = async (
       notes,
       status: 'PENDING',
     },
-    include: { pet: true, service: true },
+    include: {
+      pet: true,
+      service: true,
+      customer: { select: { fullName: true, phone: true, email: true } },
+    },
   });
 };
 
@@ -222,6 +266,7 @@ const deleteService = async (id) => {
 };
 
 module.exports = {
+  buildAppointmentWhere,
   getAppointmentsByUser,
   createNewAppointment,
   updateAppointmentStatus,

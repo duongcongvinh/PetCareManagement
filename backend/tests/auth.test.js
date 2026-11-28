@@ -10,6 +10,7 @@ const {
   createOtpEntry,
   verifyAndConsumeOtp,
 } = require('../src/services/authService');
+const { buildAppointmentWhere } = require('../src/services/appointmentService');
 
 const SECRET = process.env.JWT_SECRET || 'super_secret_petcare_jwt_key_2026';
 
@@ -151,4 +152,10 @@ test('Forgot Password OTP: Tạo mã 6 số, xác thực 1 lần, khóa sau 5 l�
     assert.throws(() => verifyAndConsumeOtp(key, '999999', now + 1000), /không chính xác/i);
   }
   assert.throws(() => verifyAndConsumeOtp(key, '999999', now + 1000), /quá 5 lần/i);
+});
+
+test('Appointment Scope: CARE_STAFF & ADMIN thấy toàn bộ lịch hẹn cửa hàng, CUSTOMER chỉ thấy lịch của mình', () => {
+  assert.deepEqual(buildAppointmentWhere({ id: 'cust-1', role: 'CUSTOMER' }), { customerId: 'cust-1' });
+  assert.deepEqual(buildAppointmentWhere({ id: 'staff-a', role: 'CARE_STAFF' }), {});
+  assert.deepEqual(buildAppointmentWhere({ id: 'admin-1', role: 'ADMIN' }), {});
 });
