@@ -264,12 +264,14 @@ export default function App() {
       const storageKey = isStaffUrl ? 'petcare_staff_user' : 'petcare_customer_user';
       const tokenKey = isStaffUrl ? 'petcare_staff_token' : 'petcare_customer_token';
       const saved = localStorage.getItem(storageKey);
+      const savedToken = localStorage.getItem(tokenKey);
       if (!saved) return null;
       const parsed = JSON.parse(saved);
       const isValidForPortal = isStaffUrl
         ? parsed && STAFF_ROLES.includes(parsed.role)
         : parsed && parsed.role === 'CUSTOMER';
-      if (!isValidForPortal) {
+      const hasValidToken = Boolean(savedToken && savedToken !== 'mock-staff-jwt-token-2026');
+      if (!isValidForPortal || (isStaffUrl && !hasValidToken)) {
         localStorage.removeItem(storageKey);
         localStorage.removeItem(tokenKey);
         return null;
@@ -283,7 +285,9 @@ export default function App() {
   const [authToken, setAuthToken] = useState(() => {
     try {
       const storageKey = isStaffUrl ? 'petcare_staff_token' : 'petcare_customer_token';
-      return localStorage.getItem(storageKey) || null;
+      const token = localStorage.getItem(storageKey);
+      if (!token || token === 'mock-staff-jwt-token-2026') return null;
+      return token;
     } catch (e) {
       return null;
     }
@@ -402,9 +406,10 @@ export default function App() {
           const savedStaff = localStorage.getItem('petcare_staff_user');
           const savedStaffToken = localStorage.getItem('petcare_staff_token');
           const parsed = savedStaff ? JSON.parse(savedStaff) : null;
-          if (parsed && STAFF_ROLES.includes(parsed.role)) {
+          const hasValidToken = Boolean(savedStaffToken && savedStaffToken !== 'mock-staff-jwt-token-2026');
+          if (parsed && STAFF_ROLES.includes(parsed.role) && hasValidToken) {
             setCurrentUser(parsed);
-            setAuthToken(savedStaffToken || null);
+            setAuthToken(savedStaffToken);
             setActiveRole(parsed.role);
           } else {
             localStorage.removeItem('petcare_staff_user');
@@ -521,13 +526,16 @@ export default function App() {
     }
   }, [authToken]);
   
+  // Portal-scoped localStorage keys for user/role-scoped collections (prevents Customer tab overwriting Staff tab)
+  const portalScopePrefix = isStaffUrl ? 'petcare_staff_' : 'petcare_customer_';
+
   // Core Data State — đồng bộ 100% dữ liệu thật trực tiếp từ MongoDB (chỉ fallback khi offline)
   const [users, setUsers] = useState(() => {
     const raw = getInitialState('petcare_users', []);
     return Array.isArray(raw) ? raw : [];
   });
   const [pets, setPets] = useState(() => {
-    const raw = getInitialState('petcare_pets', []);
+    const raw = getInitialState(`${portalScopePrefix}pets`, []);
     return Array.isArray(raw) ? normalizePetList(raw.filter((p) => isMongoObjectId(p?.id))) : [];
   });
   const [services, setServices] = useState(() => {
@@ -535,7 +543,7 @@ export default function App() {
     return Array.isArray(raw) ? normalizeServiceList(raw.filter((s) => isMongoObjectId(s?.id))) : [];
   });
   const [appointments, setAppointments] = useState(() => {
-    const raw = getInitialState('petcare_appointments', []);
+    const raw = getInitialState(`${portalScopePrefix}appointments`, []);
     return Array.isArray(raw) ? normalizeAppointmentList(raw.filter((a) => isMongoObjectId(a?.id))) : [];
   });
   const [products, setProducts] = useState(() => {
@@ -556,7 +564,7 @@ export default function App() {
     return Array.isArray(raw) ? raw.filter((r) => isMongoObjectId(r?.id)) : [];
   });
   const [orders, setOrders] = useState(() => {
-    const raw = getInitialState('petcare_orders', []);
+    const raw = getInitialState(`${portalScopePrefix}orders`, []);
     return Array.isArray(raw) ? normalizeOrderList(raw) : [];
   });
 
@@ -573,35 +581,43 @@ export default function App() {
     return raw.filter((entry) => entry && !LEGACY_MOCK_LOG_IDS.has(entry.id));
   });
 
-  const authRef = useRef({ token: authToken, user: currentUser });
-  authRef.current = { token: authToken, user: currentUser };
+  const authRef = useRef({ token: authToken, user: currentUser, portalMode });
+  authRef.current = { token: authToken, user: currentUser, portalMode };
   const productsRef = useRef(products);
   productsRef.current = products;
 
   // Sync helper (Broadcasts to other tabs + pushes shared live state to backend sync engine)
   const broadcastSync = useCallback((type, payload, storageKey) => {
+    const activePortal = authRef.current.portalMode || (getUrlPortalConfig().isStaffUrl ? 'STAFF' : 'CUSTOMER');
+    const scopedKeys = {
+      petcare_pets: activePortal === 'STAFF' ? 'petcare_staff_pets' : 'petcare_customer_pets',
+      petcare_appointments: activePortal === 'STAFF' ? 'petcare_staff_appointments' : 'petcare_customer_appointments',
+      petcare_orders: activePortal === 'STAFF' ? 'petcare_staff_orders' : 'petcare_customer_orders',
+    };
+    const resolvedStorageKey = scopedKeys[storageKey] || storageKey;
     try {
-      if (storageKey) {
-        localStorage.setItem(storageKey, JSON.stringify(payload));
+      if (resolvedStorageKey) {
+        localStorage.setItem(resolvedStorageKey, JSON.stringify(payload));
       }
       const channel = new BroadcastChannel('petcare_realtime_sync');
-      channel.postMessage({ type, payload });
+      channel.postMessage({ type, payload, sourcePortal: activePortal });
       channel.close();
     } catch (e) {}
 
     const keyMap = {
-      SYNC_APPOINTMENTS: 'appointments',
       SYNC_ORDERS: 'orders',
       SYNC_PRODUCTS: 'products',
       SYNC_SERVICES: 'services',
       SYNC_SUPPLIERS: 'suppliers',
       SYNC_PROMOTIONS: 'promotions',
-      SYNC_PETS: 'pets',
       SYNC_REVIEWS: 'reviews',
       SYNC_AUDIT_LOGS: 'auditLogs',
     };
     if (keyMap[type]) {
-      const syncBody = { [keyMap[type]]: payload };
+      const syncBody =
+        type === 'SYNC_ORDERS'
+          ? { orders: Array.isArray(payload) ? payload.filter((o) => o && !isMongoObjectId(o.id)) : [] }
+          : { [keyMap[type]]: payload };
       if (type === 'SYNC_PRODUCTS') {
         syncBody.deletedProductIds = getDeletedProductIds();
       }
@@ -728,6 +744,8 @@ export default function App() {
         : [];
 
     if (token) {
+      const activePortal = authRef.current.portalMode || (getUrlPortalConfig().isStaffUrl ? 'STAFF' : 'CUSTOMER');
+      const scopeKey = activePortal === 'STAFF' ? 'petcare_staff_' : 'petcare_customer_';
       const canReadProposals = user && ['ADMIN', 'WAREHOUSE_STAFF'].includes(user.role);
       const [petsRes, appointmentsRes, ordersRes, proposalsRes] = await Promise.all([
         apiService.getPets(token).catch(() => null),
@@ -736,31 +754,36 @@ export default function App() {
         canReadProposals ? apiService.getProposals(token).catch(() => null) : Promise.resolve(null),
       ]);
 
-      // If user has an old offline mock token, clear it cleanly so they authenticate with a real JWT
-      if (
-        token === 'mock-staff-jwt-token-2026' &&
-        appointmentsRes &&
-        (appointmentsRes._httpStatus === 401 || appointmentsRes._httpStatus === 403)
-      ) {
+      // If JWT token is expired or invalid (401/403 on authenticated routes), clear stale session so user re-authenticates cleanly
+      const isAuthRejected =
+        (appointmentsRes && (appointmentsRes._httpStatus === 401 || appointmentsRes._httpStatus === 403)) ||
+        (ordersRes && (ordersRes._httpStatus === 401 || ordersRes._httpStatus === 403));
+      if (isAuthRejected) {
         try {
-          localStorage.removeItem('petcare_staff_user');
-          localStorage.removeItem('petcare_staff_token');
+          if (activePortal === 'STAFF') {
+            localStorage.removeItem('petcare_staff_user');
+            localStorage.removeItem('petcare_staff_token');
+          } else {
+            localStorage.removeItem('petcare_customer_user');
+            localStorage.removeItem('petcare_customer_token');
+          }
         } catch (e) {}
         setCurrentUser(null);
         setAuthToken(null);
+        toast.warning('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để đồng bộ dữ liệu mới nhất!', 'Hết Phiên Đăng Nhập');
         return;
       }
 
       if (Array.isArray(petsRes)) {
         const normPets = normalizePetList(petsRes);
         setPets(normPets);
-        try { localStorage.setItem('petcare_pets', JSON.stringify(normPets)); } catch (e) {}
+        try { localStorage.setItem(`${scopeKey}pets`, JSON.stringify(normPets)); } catch (e) {}
       }
 
       if (Array.isArray(appointmentsRes)) {
         const normApps = normalizeAppointmentList(appointmentsRes);
         setAppointments(normApps);
-        try { localStorage.setItem('petcare_appointments', JSON.stringify(normApps)); } catch (e) {}
+        try { localStorage.setItem(`${scopeKey}appointments`, JSON.stringify(normApps)); } catch (e) {}
       }
 
       if (Array.isArray(ordersRes)) {
@@ -771,7 +794,7 @@ export default function App() {
           ...dbOrders,
         ];
         setOrders(mergedOrders);
-        try { localStorage.setItem('petcare_orders', JSON.stringify(mergedOrders)); } catch (e) {}
+        try { localStorage.setItem(`${scopeKey}orders`, JSON.stringify(mergedOrders)); } catch (e) {}
       }
 
       if (canReadProposals && Array.isArray(proposalsRes)) {
@@ -781,7 +804,6 @@ export default function App() {
       }
     } else if (guestSessionOrders.length > 0) {
       setOrders(guestSessionOrders);
-      try { localStorage.setItem('petcare_orders', JSON.stringify(guestSessionOrders)); } catch (e) {}
     }
   }, []);
 
@@ -795,11 +817,15 @@ export default function App() {
     try {
       channel = new BroadcastChannel('petcare_realtime_sync');
       channel.onmessage = (event) => {
-        const { type, payload } = event.data || {};
+        const { type, payload, sourcePortal } = event.data || {};
+        const myPortal = authRef.current.portalMode || (getUrlPortalConfig().isStaffUrl ? 'STAFF' : 'CUSTOMER');
+        const samePortal = !sourcePortal || sourcePortal === myPortal;
+
         if (type === 'SYNC_USERS' && Array.isArray(payload)) setUsers(payload);
-        if (type === 'SYNC_APPOINTMENTS' && Array.isArray(payload)) setAppointments(normalizeAppointmentList(payload));
-        if (type === 'SYNC_ORDERS' && Array.isArray(payload)) setOrders(normalizeOrderList(payload));
-        if (type === 'SYNC_PETS' && Array.isArray(payload)) setPets(normalizePetList(payload));
+        // Only apply role-scoped payloads directly when coming from the same portal; cross-portal triggers authoritative MongoDB re-fetch below
+        if (samePortal && type === 'SYNC_APPOINTMENTS' && Array.isArray(payload)) setAppointments(normalizeAppointmentList(payload));
+        if (samePortal && type === 'SYNC_ORDERS' && Array.isArray(payload)) setOrders(normalizeOrderList(payload));
+        if (samePortal && type === 'SYNC_PETS' && Array.isArray(payload)) setPets(normalizePetList(payload));
         if (type === 'SYNC_PRODUCTS' && Array.isArray(payload)) setProducts(normalizeProductList(payload));
         if (type === 'SYNC_SERVICES' && Array.isArray(payload)) setServices(normalizeServiceList(payload));
         if (type === 'SYNC_PROMOTIONS' && Array.isArray(payload)) setPromotions(payload);
@@ -1015,9 +1041,10 @@ export default function App() {
         const savedStaff = localStorage.getItem('petcare_staff_user');
         const savedStaffToken = localStorage.getItem('petcare_staff_token');
         const parsed = savedStaff ? JSON.parse(savedStaff) : null;
-        if (parsed && STAFF_ROLES.includes(parsed.role)) {
+        const hasValidToken = Boolean(savedStaffToken && savedStaffToken !== 'mock-staff-jwt-token-2026');
+        if (parsed && STAFF_ROLES.includes(parsed.role) && hasValidToken) {
           setCurrentUser(parsed);
-          setAuthToken(savedStaffToken || null);
+          setAuthToken(savedStaffToken);
           setActiveRole(parsed.role);
         } else {
           localStorage.removeItem('petcare_staff_user');
