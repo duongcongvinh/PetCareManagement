@@ -48,7 +48,7 @@ app.listen(PORT, async () => {
     );
     const opRes = await ensureDefaultOperationalData(prisma);
     console.log(
-      `✅ Operational data synced (${opRes.usersTotal} users, ${opRes.suppliersTotal} suppliers, +${opRes.productsAdded} new products)`
+      `✅ Operational data synced (${opRes.usersTotal} users, ${opRes.suppliersTotal} suppliers, +${opRes.productsAdded} products, +${opRes.appointmentsAdded} appointments, +${opRes.ordersAdded} orders, +${opRes.proposalsAdded || 0} proposals)`
     );
     const revRes = await ensureDefaultReviews(prisma);
     if (revRes.seededCount > 0) {

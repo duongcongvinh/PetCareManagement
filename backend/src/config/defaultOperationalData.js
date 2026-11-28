@@ -13,6 +13,10 @@ const DEFAULT_USERS = [
   { email: 'khachhang2@gmail.com', fullName: 'Hoàng Thị Yến', phone: '0945678901', address: '48 Nguyễn Kiệm, Phú Nhuận, TP.HCM', role: 'CUSTOMER' },
   { email: 'nguyenvannam@gmail.com', fullName: 'Nguyễn Văn Nam', phone: '0978112233', address: '210 Lê Văn Sỹ, Quận 3, TP.HCM', role: 'CUSTOMER' },
   { email: 'tranmyhanh@gmail.com', fullName: 'Trần Mỹ Hạnh', phone: '0965443322', address: '88 Điện Biên Phủ, Bình Thạnh, TP.HCM', role: 'CUSTOMER' },
+  { email: 'lethuha@gmail.com', fullName: 'Lê Thu Hà', phone: '0981223344', address: '54 Quang Trung, P. 10, Gò Vấp, TP.HCM', role: 'CUSTOMER' },
+  { email: 'phamquocbao@gmail.com', fullName: 'Phạm Quốc Bảo', phone: '0908334455', address: '18 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM', role: 'CUSTOMER' },
+  { email: 'vungocmai@gmail.com', fullName: 'Vũ Ngọc Mai', phone: '0933445566', address: '102 Cộng Hòa, Tân Bình, TP.HCM', role: 'CUSTOMER' },
+  { email: 'danghoanglong@gmail.com', fullName: 'Đặng Hoàng Long', phone: '0916778899', address: '25 Võ Văn Ngân, TP. Thủ Đức, TP.HCM', role: 'CUSTOMER' },
 ];
 
 const DEFAULT_SUPPLIERS = [
@@ -279,13 +283,17 @@ async function ensureDefaultOperationalData(prisma) {
     }
   }
 
-  // Pets (chỉ bổ sung nếu tổng số thú cưng < 5 để tránh nhân bản)
+  // Pets (idempotent: đảm bảo tối thiểu 16 hồ sơ thú cưng đa dạng, không xóa hay trùng tên)
   const petCount = await prisma.pet.count();
-  if (petCount < 5) {
+  if (petCount < 16) {
     const cust1 = userMap.get('khachhang@gmail.com');
     const cust2 = userMap.get('khachhang2@gmail.com');
     const cust3 = userMap.get('nguyenvannam@gmail.com');
     const cust4 = userMap.get('tranmyhanh@gmail.com');
+    const cust5 = userMap.get('lethuha@gmail.com') || cust1;
+    const cust6 = userMap.get('phamquocbao@gmail.com') || cust2;
+    const cust7 = userMap.get('vungocmai@gmail.com') || cust3;
+    const cust8 = userMap.get('danghoanglong@gmail.com') || cust4;
     const existingPets = await prisma.pet.findMany();
     const existingPetNames = new Set(existingPets.map((p) => p.name.toLowerCase()));
 
@@ -298,6 +306,14 @@ async function ensureDefaultOperationalData(prisma) {
       { name: 'Max', species: 'Chó', breed: 'Golden Retriever', ageMonths: 28, weightKg: 24.5, medicalHistory: 'Khỏe mạnh, đã gắn microchip quốc tế', ownerId: cust3?.id },
       { name: 'Bơ', species: 'Mèo', breed: 'Ragdoll', ageMonths: 10, weightKg: 3.5, medicalHistory: 'Lông dài dễ rối bụng, ăn hạt Royal Canin Indoor', ownerId: cust3?.id },
       { name: 'Nâu', species: 'Chó', breed: 'Shiba Inu', ageMonths: 22, weightKg: 8.8, medicalHistory: 'Hơi nhát người lạ, thích tắm nước ấm', ownerId: cust4?.id },
+      { name: 'Bánh Bao', species: 'Chó', breed: 'Bichon Frise', ageMonths: 11, weightKg: 4.8, medicalHistory: 'Lông xoăn trắng dễ ố mắt, cần vệ sinh tuyến lệ', ownerId: cust5?.id },
+      { name: 'Cà Phê', species: 'Mèo', breed: 'Munchkin Chân Ngắn', ageMonths: 9, weightKg: 3.1, medicalHistory: 'Năng động, tiêm đủ 2 mũi Purevax 4 bệnh', ownerId: cust5?.id },
+      { name: 'Milo', species: 'Chó', breed: 'Pug Mặt Xệ', ageMonths: 20, weightKg: 7.4, medicalHistory: 'Cần vệ sinh nếp gấp mặt & tai thường xuyên', ownerId: cust6?.id },
+      { name: 'Sữa', species: 'Mèo', breed: 'Ba Tư (Persian)', ageMonths: 15, weightKg: 4.2, medicalHistory: 'Đang theo dõi thai kỳ tuần thứ 5 tại Khoa Sinh Sản', ownerId: cust6?.id },
+      { name: 'Lucky', species: 'Chó', breed: 'Alaska Malamute', ageMonths: 30, weightKg: 31.0, medicalHistory: 'Lông dày 2 lớp, cần tắm sấy sục Ozone mùa nóng', ownerId: cust7?.id },
+      { name: 'Mun', species: 'Mèo', breed: 'Mèo Mướp Việt Nam', ageMonths: 14, weightKg: 3.6, medicalHistory: 'Đã tẩy giun và nhỏ gáy Frontline tháng trước', ownerId: cust7?.id },
+      { name: 'Bim Bim', species: 'Chó', breed: 'Corgi Cardigan', ageMonths: 10, weightKg: 8.1, medicalHistory: 'Khỏe mạnh, thích bánh thưởng sấy lạnh', ownerId: cust8?.id },
+      { name: 'Kiki', species: 'Mèo', breed: 'Maine Coon', ageMonths: 24, weightKg: 6.5, medicalHistory: 'Mèo giống lớn, kiểm tra tim mạch định kỳ 6 tháng/lần', ownerId: cust8?.id },
     ];
 
     for (const pet of extraPets) {
@@ -308,10 +324,12 @@ async function ensureDefaultOperationalData(prisma) {
     }
   }
 
-  // Seed lịch sử lịch hẹn dịch vụ phong phú (idempotent: chỉ bổ sung khi DB < 10 lịch hẹn)
-  const existingAppCount = await prisma.appointment.count();
+  // Seed lịch hẹn dịch vụ phong phú (idempotent: bổ sung đủ cả 5 trạng thái PENDING/CONFIRMED/IN_PROGRESS/COMPLETED/CANCELLED)
+  const existingApps = await prisma.appointment.findMany({
+    select: { petId: true, serviceId: true, timeSlot: true, status: true },
+  });
   let appointmentsAdded = 0;
-  if (existingAppCount < 10) {
+  if (existingApps.length < 34) {
     const allPets = await prisma.pet.findMany();
     const allServices = await prisma.serviceCatalog.findMany();
     const care1 = userMap.get('care@petcare.com');
@@ -320,8 +338,37 @@ async function ensureDefaultOperationalData(prisma) {
 
     const findPet = (name) => allPets.find((p) => p.name.toLowerCase() === name.toLowerCase()) || allPets[0];
     const findSvc = (kw) => allServices.find((s) => s.name.toLowerCase().includes(kw.toLowerCase())) || allServices[0];
+    const existingAppKeys = new Set(
+      existingApps.map((a) => `${a.petId}|${a.serviceId}|${a.timeSlot}|${a.status}`)
+    );
 
     const seedAppointments = [
+      // --- CHỜ TIẾP NHẬN (PENDING - 10 ca) ---
+      { pet: 'Miu Miu', svc: '4 bệnh', staff: null, daysAgo: -1, slot: '14:00 - 15:00', status: 'PENDING', notes: 'Tiêm nhắc lại định kỳ năm thứ 2.', summary: null },
+      { pet: 'Bơ', svc: 'gỡ rối', staff: null, daysAgo: -1, slot: '10:00 - 11:00', status: 'PENDING', notes: 'Gỡ rối lông bụng nhẹ tay không cạo trọc.', summary: null },
+      { pet: 'Bé Bông', svc: '7 bệnh', staff: null, daysAgo: -2, slot: '09:00 - 10:00', status: 'PENDING', notes: 'Nhắc lịch tiêm mũi 3 cho bé Bông.', summary: null },
+      { pet: 'Bánh Bao', svc: 'spa grooming', staff: null, daysAgo: 0, slot: '16:00 - 17:00', status: 'PENDING', notes: 'Tỉa tròn đầu Bichon và vệ sinh tuyến lệ.', summary: null },
+      { pet: 'Sữa', svc: 'siêu âm', staff: null, daysAgo: 0, slot: '18:00 - 19:00', status: 'PENDING', notes: 'Siêu âm Doppler kiểm tra nhịp tim thai tuần 5.', summary: null },
+      { pet: 'Lucky', svc: 'ozone', staff: null, daysAgo: -1, slot: '08:00 - 09:00', status: 'PENDING', notes: 'Tắm sục Ozone giảm rụng lông mùa nóng.', summary: null },
+      { pet: 'Milo', svc: 'vôi răng', staff: null, daysAgo: -2, slot: '15:00 - 16:00', status: 'PENDING', notes: 'Cạo vôi răng siêu âm và vệ sinh nếp gấp mặt.', summary: null },
+      { pet: 'Cà Phê', svc: 'tắm dưỡng', staff: null, daysAgo: -2, slot: '11:00 - 12:00', status: 'PENDING', notes: 'Bé mới tắm lần đầu, sấy mức gió nhỏ.', summary: null },
+      { pet: 'Kiki', svc: 'khám sức khỏe', staff: null, daysAgo: -3, slot: '19:00 - 20:00', status: 'PENDING', notes: 'Khám tổng quát & siêu âm tim định kỳ buổi tối.', summary: null },
+      { pet: 'Bim Bim', svc: 'microchip', staff: null, daysAgo: -3, slot: '10:00 - 11:00', status: 'PENDING', notes: 'Gắn microchip chuẩn ISO chuẩn bị đi du lịch.', summary: null },
+
+      // --- ĐÃ XÁC NHẬN CHỜ TỚI GIỜ (CONFIRMED - 4 ca) ---
+      { pet: 'LuLu', svc: 'cắt tỉa', staff: care3, daysAgo: 0, slot: '17:00 - 18:00', status: 'CONFIRMED', notes: 'Tỉa form Teddy gọn gàng cuối tuần.', summary: null },
+      { pet: 'Mun', svc: 'bệnh dại', staff: care2, daysAgo: -1, slot: '09:00 - 10:00', status: 'CONFIRMED', notes: 'Tiêm phòng dại Rabisin hàng năm.', summary: null },
+      { pet: 'Max', svc: 'vệ sinh toàn diện', staff: care1, daysAgo: 0, slot: '20:00 - 21:00', status: 'CONFIRMED', notes: 'Cắt mài móng, vệ sinh tai & vắt tuyến hôi ca tối.', summary: null },
+      { pet: 'Kem', svc: 'nhuộm lông', staff: care3, daysAgo: -2, slot: '14:00 - 15:00', status: 'CONFIRMED', notes: 'Nhuộm thảo mộc nhẹ phần tai màu đào.', summary: null },
+
+      // --- ĐANG THỰC HIỆN (IN_PROGRESS - 5 ca) ---
+      { pet: 'Nâu', svc: 'cắt tỉa', staff: care3, daysAgo: 0, slot: '15:00 - 16:00', status: 'IN_PROGRESS', notes: 'Tỉa gọn viền lông chân và sấy phồng.', summary: 'Đang tạo kiểu gọn form Hàn Quốc, bé hợp tác rất tốt.' },
+      { pet: 'Bánh Bao', svc: 'tắm dưỡng', staff: care1, daysAgo: 0, slot: '13:00 - 14:00', status: 'IN_PROGRESS', notes: 'Tắm thảo dược tràm trà khử mùi.', summary: 'Đã hoàn tất bước tắm gội thảo dược, đang sấy chải tơi lông.' },
+      { pet: 'Lucky', svc: 'gỡ rối', staff: care3, daysAgo: 0, slot: '14:00 - 15:00', status: 'IN_PROGRESS', notes: 'Chải lông lót dày & ủ Collagen.', summary: 'Đang gỡ rối lớp lông tơ vùng cổ và đùi sau.' },
+      { pet: 'Sữa', svc: 'khám sức khỏe', staff: care2, daysAgo: 0, slot: '12:00 - 13:00', status: 'IN_PROGRESS', notes: 'Kiểm tra sức khỏe mèo bầu định kỳ.', summary: 'Đang siêu âm đo kích thước 4 bé thai, nhịp tim ổn định.' },
+      { pet: 'Bim Bim', svc: '5 trong 1', staff: care2, daysAgo: 0, slot: '11:00 - 12:00', status: 'IN_PROGRESS', notes: 'Tiêm nhắc lại vắc xin 5 bệnh.', summary: 'Đã khám sàng lọc thân nhiệt 38.5°C, đang theo dõi 15 phút sau tiêm.' },
+
+      // --- ĐÃ HOÀN THÀNH (COMPLETED - 18 ca) ---
       { pet: 'LuLu', svc: 'spa grooming', staff: care3, daysAgo: 2, slot: '09:00 - 10:00', status: 'COMPLETED', notes: 'Tỉa kiểu Teddy giữ lông chân 2cm.', summary: 'Đã cắt tỉa tạo kiểu Teddy hoàn chỉnh, vệ sinh tai & mài móng êm ái.' },
       { pet: 'Kem', svc: 'ozone', staff: care3, daysAgo: 3, slot: '10:00 - 11:00', status: 'COMPLETED', notes: 'Bé rụng lông nhiều mùa nóng.', summary: 'Đã tắm sục Ozone Nano 20 phút, chải sạch lông chết và xịt dưỡng ẩm.' },
       { pet: 'LuLu', svc: 'vôi răng', staff: care2, daysAgo: 6, slot: '15:00 - 16:00', status: 'COMPLETED', notes: 'Kiểm tra răng hàm có mảng bám.', summary: 'Loại bỏ hoàn toàn cao răng siêu âm không gây mê, đánh bóng men răng sáng khỏe.' },
@@ -336,16 +383,24 @@ async function ensureDefaultOperationalData(prisma) {
       { pet: 'Max', svc: 'xét nghiệm máu', staff: care2, daysAgo: 22, slot: '08:00 - 09:00', status: 'COMPLETED', notes: 'Tầm soát 14 chỉ số sinh hóa.', summary: 'Men gan thận trong ngưỡng chuẩn, âm tính ký sinh trùng máu.' },
       { pet: 'Bơ', svc: '4 bệnh', staff: care2, daysAgo: 12, slot: '10:00 - 11:00', status: 'COMPLETED', notes: 'Tiêm Purevax Pháp cho bé Ragdoll.', summary: 'Tiêm Purevax nhẹ nhàng không sưng đau, bé ăn uống bình thường.' },
       { pet: 'Nâu', svc: 'bệnh dại', staff: care2, daysAgo: 7, slot: '11:00 - 12:00', status: 'COMPLETED', notes: 'Tiêm nhắc dại Rabisin.', summary: 'Đã tiêm Rabisin chuẩn WHO và cấp sổ chứng nhận quốc tế.' },
-      { pet: 'Nâu', svc: 'cắt tỉa', staff: care3, daysAgo: 0, slot: '15:00 - 16:00', status: 'IN_PROGRESS', notes: 'Tỉa gọn viền lông chân và sấy phồng.', summary: 'Đang tạo kiểu gọn form Hàn Quốc, bé hợp tác rất tốt.' },
-      { pet: 'Miu Miu', svc: '4 bệnh', staff: null, daysAgo: -1, slot: '14:00 - 15:00', status: 'PENDING', notes: 'Tiêm nhắc lại định kỳ năm thứ 2.', summary: null },
-      { pet: 'Bơ', svc: 'gỡ rối', staff: null, daysAgo: -1, slot: '10:00 - 11:00', status: 'PENDING', notes: 'Gỡ rối lông bụng nhẹ tay không cạo trọc.', summary: null },
-      { pet: 'Bé Bông', svc: '7 bệnh', staff: null, daysAgo: -2, slot: '09:00 - 10:00', status: 'PENDING', notes: 'Nhắc lịch tiêm mũi 3 cho bé Bông.', summary: null },
+      { pet: 'Milo', svc: 'spa grooming', staff: care1, daysAgo: 1, slot: '18:00 - 19:00', status: 'COMPLETED', notes: 'Vệ sinh nếp gấp mặt và tắm khử mùi.', summary: 'Da vùng mặt khô thoáng sạch mùi, lông bóng mượt.' },
+      { pet: 'Cà Phê', svc: 'vệ sinh toàn diện', staff: care1, daysAgo: 9, slot: '13:00 - 14:00', status: 'COMPLETED', notes: 'Cắt móng & làm sạch tai.', summary: 'Đã cắt mài móng an toàn và vệ sinh sạch ráy tai bằng Epi-Otic.' },
+      { pet: 'Kiki', svc: 'gỡ rối', staff: care3, daysAgo: 11, slot: '15:00 - 16:00', status: 'COMPLETED', notes: 'Gỡ rối lông đuôi & ủ dưỡng mượt.', summary: 'Lông tơi mượt không bị đứt gãy, thơm hương hoa anh đào.' },
+      { pet: 'Mun', svc: 'xét nghiệm máu', staff: care2, daysAgo: 15, slot: '21:00 - 22:00', status: 'COMPLETED', notes: 'Kiểm tra chỉ số máu ca tối 24/7.', summary: 'Các chỉ số hồng cầu, bạch cầu, gan thận đều ở mức lý tưởng.' },
+
+      // --- LỊCH ĐÃ HỦY (CANCELLED - 3 ca) ---
+      { pet: 'Bim Bim', svc: 'spa grooming', staff: null, daysAgo: 3, slot: '14:00 - 15:00', status: 'CANCELLED', notes: 'Khách bận công tác đột xuất, hẹn đặt lại cuối tuần.', summary: null },
+      { pet: 'Milo', svc: 'tắm dưỡng', staff: null, daysAgo: 6, slot: '10:00 - 11:00', status: 'CANCELLED', notes: 'Bé vừa tiêm phòng nên dời lịch tắm sang tuần sau.', summary: null },
+      { pet: 'Mun', svc: 'khám sức khỏe', staff: null, daysAgo: 9, slot: '16:00 - 17:00', status: 'CANCELLED', notes: 'Khách đổi khung giờ sang ca tối 21:00.', summary: null },
     ];
 
     for (const item of seedAppointments) {
       const petDoc = findPet(item.pet);
       const svcDoc = findSvc(item.svc);
       if (!petDoc || !svcDoc) continue;
+      const dedupKey = `${petDoc.id}|${svcDoc.id}|${item.slot}|${item.status}`;
+      if (existingAppKeys.has(dedupKey)) continue;
+
       const appDate = new Date(Date.now() - item.daysAgo * 86400000);
       await prisma.appointment.create({
         data: {
@@ -361,14 +416,15 @@ async function ensureDefaultOperationalData(prisma) {
           careSummary: item.summary,
         },
       });
+      existingAppKeys.add(dedupKey);
       appointmentsAdded += 1;
     }
   }
 
-  // Seed lịch sử đơn hàng sản phẩm đã mua trong MongoDB (idempotent: chỉ bổ sung khi DB < 10 đơn hàng)
+  // Seed lịch sử đơn hàng sản phẩm phong phú (idempotent: bổ sung đủ ~32 đơn đa dạng trạng thái)
   const existingOrderCount = await prisma.order.count();
   let ordersAdded = 0;
-  if (existingOrderCount < 10) {
+  if (existingOrderCount < 28) {
     const allProds = await prisma.product.findMany();
     const bySku = new Map(allProds.map((p) => [p.sku, p]));
     const customers = [
@@ -376,6 +432,10 @@ async function ensureDefaultOperationalData(prisma) {
       userMap.get('khachhang2@gmail.com'),
       userMap.get('nguyenvannam@gmail.com'),
       userMap.get('tranmyhanh@gmail.com'),
+      userMap.get('lethuha@gmail.com'),
+      userMap.get('phamquocbao@gmail.com'),
+      userMap.get('vungocmai@gmail.com'),
+      userMap.get('danghoanglong@gmail.com'),
     ].filter(Boolean);
 
     const seedOrders = [
@@ -397,10 +457,26 @@ async function ensureDefaultOperationalData(prisma) {
       { custIdx: 3, status: 'COMPLETED', daysAgo: 5, items: [{ sku: 'RC-INDOOR27-2KG', qty: 2 }, { sku: 'MONGE-TURKEY-400G', qty: 4 }] },
       { custIdx: 3, status: 'COMPLETED', daysAgo: 12, items: [{ sku: 'ANF-6FREE-DUCK-2KG', qty: 2 }, { sku: 'PEDIGREE-DENTA-7P', qty: 4 }] },
       { custIdx: 3, status: 'PENDING', daysAgo: 0, items: [{ sku: 'PETKIT-WATER-2L', qty: 1 }, { sku: 'VP-FLEXI-XS-COMFORT', qty: 1 }] },
+      // Bổ sung thêm 14 đơn cho khách mới (đầy đủ PENDING, PAID, SHIPPED, COMPLETED, CANCELLED)
+      { custIdx: 4, status: 'PENDING', daysAgo: 0, items: [{ sku: 'VP-RC-KITTEN-2KG', qty: 1 }, { sku: 'CIAO-CHURU-4P', qty: 3 }] },
+      { custIdx: 4, status: 'PAID', daysAgo: 1, items: [{ sku: 'YU-CHERRY-400', qty: 1 }, { sku: 'BRUSH-AUTO-BUTTON', qty: 1 }] },
+      { custIdx: 4, status: 'COMPLETED', daysAgo: 7, items: [{ sku: 'ZENITH-LAMB-1.2KG', qty: 2 }, { sku: 'ORGO-BONE-90G', qty: 3 }] },
+      { custIdx: 5, status: 'PENDING', daysAgo: 0, items: [{ sku: 'VP-PREDOGEN-400G', qty: 2 }, { sku: 'NOURSE-GEL-120G', qty: 1 }] },
+      { custIdx: 5, status: 'SHIPPED', daysAgo: 1, items: [{ sku: 'CAT-TOFU-6L', qty: 4 }, { sku: 'BIOLINE-DEODOR-500', qty: 1 }] },
+      { custIdx: 5, status: 'COMPLETED', daysAgo: 10, items: [{ sku: 'VP-TOUCHDOG-BED', qty: 1 }, { sku: 'BOWL-DOUBLE-INOX', qty: 2 }] },
+      { custIdx: 6, status: 'PENDING', daysAgo: 0, items: [{ sku: 'SMART-FEEDER-4L', qty: 1 }, { sku: 'RC-MINI-2KG', qty: 2 }] },
+      { custIdx: 6, status: 'PAID', daysAgo: 1, items: [{ sku: 'SALMON-OIL-250ML', qty: 2 }, { sku: 'PROBIOTIC-PET-30P', qty: 1 }] },
+      { custIdx: 6, status: 'SHIPPED', daysAgo: 2, items: [{ sku: 'ASTRONAUT-BAG-CLEAR', qty: 1 }, { sku: 'HARNESS-REFLECT-M', qty: 1 }] },
+      { custIdx: 7, status: 'PENDING', daysAgo: 0, items: [{ sku: 'JAPAN-MINERAL-8L', qty: 2 }, { sku: 'SCRATCHING-POST-BELL', qty: 1 }] },
+      { custIdx: 7, status: 'PAID', daysAgo: 2, items: [{ sku: 'FREEZE-SALMON-80G', qty: 3 }, { sku: 'BIO-CALCI-100', qty: 1 }] },
+      { custIdx: 7, status: 'SHIPPED', daysAgo: 2, items: [{ sku: 'DAVIS-BENZOYL-355', qty: 1 }, { sku: 'MICROFIBER-TOWEL-L', qty: 2 }] },
+      { custIdx: 5, status: 'CANCELLED', daysAgo: 4, items: [{ sku: 'PET-HOODIE-SM', qty: 2 }] },
+      { custIdx: 6, status: 'CANCELLED', daysAgo: 8, items: [{ sku: 'BENTONITE-COFFEE-8L', qty: 3 }] },
     ];
 
-    for (const o of seedOrders) {
-      const cust = customers[o.custIdx] || customers[0];
+    const toInsert = seedOrders.slice(existingOrderCount);
+    for (const o of toInsert) {
+      const cust = customers[o.custIdx % customers.length] || customers[0];
       if (!cust) continue;
       const lineItems = [];
       let totalAmount = 0;
@@ -424,12 +500,42 @@ async function ensureDefaultOperationalData(prisma) {
     }
   }
 
+  // Bổ sung đề xuất nhập hàng AI (ReorderProposal) nếu DB đang ít (< 6 phiếu)
+  const existingPropCount = await prisma.reorderProposal.count();
+  let proposalsAdded = 0;
+  if (existingPropCount < 6) {
+    const lowStockProds = await prisma.product.findMany({
+      where: { currentStock: { lte: 12 } },
+      take: 10,
+    });
+    const existingPropProds = new Set(
+      (await prisma.reorderProposal.findMany({ select: { productId: true } })).map((p) => p.productId)
+    );
+    for (const prod of lowStockProds) {
+      if (existingPropCount + proposalsAdded >= 8) break;
+      if (existingPropProds.has(prod.id)) continue;
+      const qty = Math.max(20, (prod.maxStockLevel || 60) - (prod.currentStock || 0));
+      await prisma.reorderProposal.create({
+        data: {
+          productId: prod.id,
+          suggestedQuantity: qty,
+          confidenceScore: 0.94,
+          status: 'DRAFT',
+          reason: `AI Demand Engine (94% tin cậy): Tồn kho thực tế (${prod.currentStock} sp) chạm/dưới ngưỡng an toàn (${prod.minStockLevel} sp). Đề xuất nhập +${qty} sp để đảm bảo không đứt hàng.`,
+        },
+      });
+      existingPropProds.add(prod.id);
+      proposalsAdded += 1;
+    }
+  }
+
   return {
     usersTotal: userMap.size,
     suppliersTotal: suppliers.length,
     productsAdded,
     appointmentsAdded,
     ordersAdded,
+    proposalsAdded,
   };
 }
 

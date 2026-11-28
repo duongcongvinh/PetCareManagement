@@ -1112,7 +1112,7 @@ export default function App() {
             customerName: currentUser?.fullName || 'Khách hàng',
           },
         ])[0];
-      } else if (res && res.message && !res.appointment && res.message.includes('đã có khách')) {
+      } else if (res && res.message && !res.appointment) {
         return { error: res.message };
       }
     } catch (e) {}
