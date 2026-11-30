@@ -1108,7 +1108,9 @@ export default function HomeLandingPage({
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', color: '#f59e0b', fontWeight: 700 }}>
                       <Star size={12} fill="#f59e0b" /> 4.9 <span style={{ color: '#94a3b8', fontWeight: 500 }}>(140+)</span>
                     </span>
-                    <span style={{ color: '#059669', fontWeight: 700 }}>Sẵn {p.currentStock} sp</span>
+                    <span style={{ color: Number(p.currentStock ?? 0) > 0 ? '#059669' : '#dc2626', fontWeight: 700 }}>
+                      {Number(p.currentStock ?? 0) > 0 ? `Sẵn ${p.currentStock} sp` : '⛔ Hết hàng'}
+                    </span>
                   </div>
 
                   <h3
@@ -1145,9 +1147,20 @@ export default function HomeLandingPage({
                     <button type="button" className="btn btn-secondary" style={{ flex: 1, padding: '0.48rem 0.5rem', fontSize: '0.78rem', borderRadius: '10px' }} onClick={() => openProductDetail(p)}>
                       Chi Tiết
                     </button>
-                    <button type="button" className="btn btn-coral btn-sheen" style={{ flex: 1.15, padding: '0.48rem 0.6rem', fontSize: '0.78rem', borderRadius: '10px' }} onClick={() => handleAddToCart(p)}>
-                      <ShoppingCart size={14} /> Thêm Giỏ
-                    </button>
+                    {Number(p.currentStock ?? 0) <= 0 ? (
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ flex: 1.15, padding: '0.48rem 0.6rem', fontSize: '0.78rem', borderRadius: '10px', background: '#f1f5f9', color: '#64748b', border: '1px solid #cbd5e1', cursor: 'not-allowed', fontWeight: 700 }}
+                        onClick={() => handleAddToCart(p)}
+                      >
+                        ⛔ Hết Hàng
+                      </button>
+                    ) : (
+                      <button type="button" className="btn btn-coral btn-sheen" style={{ flex: 1.15, padding: '0.48rem 0.6rem', fontSize: '0.78rem', borderRadius: '10px' }} onClick={() => handleAddToCart(p)}>
+                        <ShoppingCart size={14} /> Thêm Giỏ
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

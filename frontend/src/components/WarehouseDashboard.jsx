@@ -116,6 +116,7 @@ export default function WarehouseDashboard({
   const [showAddProductModal, setShowAddProductModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [newProductForm, setNewProductForm] = useState(getEmptyProductForm);
+  const [productFormErrors, setProductFormErrors] = useState({});
 
   // Dedicated Products Tab filters
   const [prodSearchQuery, setProdSearchQuery] = useState('');
@@ -123,12 +124,14 @@ export default function WarehouseDashboard({
 
   const openCreateProduct = () => {
     setEditingProduct(null);
+    setProductFormErrors({});
     setNewProductForm(getEmptyProductForm());
     setShowAddProductModal(true);
   };
 
   const openEditProduct = (prod) => {
     setEditingProduct(prod);
+    setProductFormErrors({});
     setNewProductForm({
       name: prod.name || '',
       sku: prod.sku || '',
@@ -252,28 +255,70 @@ export default function WarehouseDashboard({
     setStockTxForm({ type: 'IN', quantity: 10, minStockLevel: 10, maxStockLevel: 100, note: '' });
   };
 
-  const handleCreateProductSubmit = (e) => {
+  const handleCreateProductSubmit = async (e) => {
     e.preventDefault();
+    const errs = {};
     if (!newProductForm.name.trim()) {
-      toast.warning('Vui lòng nhập tên sản phẩm!', 'Thiếu Thông Tin');
+      errs.name = 'Vui lòng nhập tên sản phẩm.';
+    }
+
+    const unitPriceNum = Number(newProductForm.unitPrice);
+    if (newProductForm.unitPrice === '' || Number.isNaN(unitPriceNum) || unitPriceNum <= 0) {
+      errs.unitPrice = 'Đơn giá bán phải lớn hơn 0 đ.';
+    }
+
+    const costPriceNum = Number(newProductForm.costPrice);
+    if (newProductForm.costPrice === '' || Number.isNaN(costPriceNum) || costPriceNum <= 0) {
+      errs.costPrice = 'Giá vốn nhập phải lớn hơn 0 đ.';
+    }
+
+    const stockNum = Number(newProductForm.currentStock);
+    if (
+      newProductForm.currentStock === '' ||
+      Number.isNaN(stockNum) ||
+      !Number.isInteger(stockNum) ||
+      stockNum <= 0
+    ) {
+      errs.currentStock = 'Tồn kho phải là số nguyên lớn hơn 0 (tối thiểu 1 sản phẩm).';
+    }
+
+    const minNum = Number(newProductForm.minStockLevel);
+    if (
+      newProductForm.minStockLevel === '' ||
+      Number.isNaN(minNum) ||
+      !Number.isInteger(minNum) ||
+      minNum <= 0
+    ) {
+      errs.minStockLevel = 'Ngưỡng cảnh báo Min phải lớn hơn 0 (tối thiểu 1).';
+    }
+
+    const maxNum = Number(newProductForm.maxStockLevel);
+    if (
+      newProductForm.maxStockLevel === '' ||
+      Number.isNaN(maxNum) ||
+      !Number.isInteger(maxNum) ||
+      maxNum <= 0
+    ) {
+      errs.maxStockLevel = 'Ngưỡng tối đa Max phải lớn hơn 0 (tối thiểu 1).';
+    } else if (!errs.minStockLevel && maxNum < minNum) {
+      errs.maxStockLevel = 'Ngưỡng tối đa (Max) phải lớn hơn hoặc bằng ngưỡng Min.';
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setProductFormErrors(errs);
+      const firstMsg = Object.values(errs)[0];
+      toast.error(firstMsg, 'Dữ Liệu Không Hợp Lệ');
       return;
     }
-    const unitPriceNum = Number(newProductForm.unitPrice) || 0;
-    const minNum = Number(newProductForm.minStockLevel) || 0;
-    const maxNum = Number(newProductForm.maxStockLevel) || 1;
-    if (unitPriceNum <= 0) {
-      toast.warning('Đơn giá bán phải lớn hơn 0 đ!', 'Giá Không Hợp Lệ');
-      return;
-    }
-    if (maxNum < minNum) {
-      toast.warning('Ngưỡng tối đa (Max) phải lớn hơn hoặc bằng ngưỡng cảnh báo (Min)!', 'Ngưỡng Tồn Kho');
-      return;
-    }
+
+    setProductFormErrors({});
+    let ok = true;
     if (editingProduct) {
-      if (onUpdateProduct) onUpdateProduct(editingProduct.id, newProductForm);
+      if (onUpdateProduct) ok = (await onUpdateProduct(editingProduct.id, newProductForm)) !== false;
     } else {
-      if (onAddProduct) onAddProduct(newProductForm);
+      if (onAddProduct) ok = (await onAddProduct(newProductForm)) !== false;
     }
+    if (!ok) return;
     setShowAddProductModal(false);
     setEditingProduct(null);
     setNewProductForm(getEmptyProductForm());
@@ -1268,7 +1313,7 @@ export default function WarehouseDashboard({
                 </button>
               </div>
 
-              <form onSubmit={handleCreateProductSubmit}>
+              <form onSubmit={handleCreateProductSubmit} noValidate>
                 {/* 1. Hình ảnh sản phẩm */}
                 <ImagePickerField
                   label="Hình Ảnh Sản Phẩm (Tải từ máy hoặc dán URL)"
@@ -1288,11 +1333,20 @@ export default function WarehouseDashboard({
                   <label>Tên Sản Phẩm *</label>
                   <input
                     className="form-control"
+                    style={productFormErrors.name ? { borderColor: '#dc2626' } : undefined}
                     value={newProductForm.name}
-                    onChange={e => setNewProductForm({ ...newProductForm, name: e.target.value })}
+                    onChange={e => {
+                      setNewProductForm({ ...newProductForm, name: e.target.value });
+                      if (productFormErrors.name) setProductFormErrors(prev => ({ ...prev, name: '' }));
+                    }}
                     placeholder="VD: Hạt Royal Canin Mini Adult Cho Chó Nhỏ (2kg)"
                     required
                   />
+                  {productFormErrors.name && (
+                    <div style={{ fontSize: '0.73rem', color: '#dc2626', fontWeight: 600, marginTop: '4px' }}>
+                      ⚠️ {productFormErrors.name}
+                    </div>
+                  )}
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.85rem' }}>
@@ -1393,11 +1447,45 @@ export default function WarehouseDashboard({
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.85rem' }}>
                   <div className="form-group">
                     <label>Đơn Giá Bán (đ) *</label>
-                    <input type="number" min="0" step="1000" className="form-control" value={newProductForm.unitPrice} onChange={e => setNewProductForm({ ...newProductForm, unitPrice: e.target.value })} required />
+                    <input
+                      type="number"
+                      min="1"
+                      step="1000"
+                      className="form-control"
+                      style={productFormErrors.unitPrice ? { borderColor: '#dc2626' } : undefined}
+                      value={newProductForm.unitPrice}
+                      onChange={e => {
+                        setNewProductForm({ ...newProductForm, unitPrice: e.target.value });
+                        if (productFormErrors.unitPrice) setProductFormErrors(prev => ({ ...prev, unitPrice: '' }));
+                      }}
+                      required
+                    />
+                    {productFormErrors.unitPrice && (
+                      <div style={{ fontSize: '0.73rem', color: '#dc2626', fontWeight: 600, marginTop: '4px' }}>
+                        ⚠️ {productFormErrors.unitPrice}
+                      </div>
+                    )}
                   </div>
                   <div className="form-group">
-                    <label>Giá Vốn Nhập (đ)</label>
-                    <input type="number" min="0" step="1000" className="form-control" value={newProductForm.costPrice} onChange={e => setNewProductForm({ ...newProductForm, costPrice: e.target.value })} />
+                    <label>Giá Vốn Nhập (đ) *</label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1000"
+                      className="form-control"
+                      style={productFormErrors.costPrice ? { borderColor: '#dc2626' } : undefined}
+                      value={newProductForm.costPrice}
+                      onChange={e => {
+                        setNewProductForm({ ...newProductForm, costPrice: e.target.value });
+                        if (productFormErrors.costPrice) setProductFormErrors(prev => ({ ...prev, costPrice: '' }));
+                      }}
+                      required
+                    />
+                    {productFormErrors.costPrice && (
+                      <div style={{ fontSize: '0.73rem', color: '#dc2626', fontWeight: 600, marginTop: '4px' }}>
+                        ⚠️ {productFormErrors.costPrice}
+                      </div>
+                    )}
                   </div>
                   <div className="form-group">
                     <label>Hạn Sử Dụng (nếu có)</label>
@@ -1435,15 +1523,64 @@ export default function WarehouseDashboard({
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.85rem' }}>
                   <div className="form-group">
                     <label>{editingProduct ? 'Tồn Kho Hiện Tại *' : 'Tồn Ban Đầu *'}</label>
-                    <input type="number" min="0" className="form-control" value={newProductForm.currentStock} onChange={e => setNewProductForm({ ...newProductForm, currentStock: e.target.value })} required />
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      className="form-control"
+                      style={productFormErrors.currentStock ? { borderColor: '#dc2626' } : undefined}
+                      value={newProductForm.currentStock}
+                      onChange={e => {
+                        setNewProductForm({ ...newProductForm, currentStock: e.target.value });
+                        if (productFormErrors.currentStock) setProductFormErrors(prev => ({ ...prev, currentStock: '' }));
+                      }}
+                      required
+                    />
+                    {productFormErrors.currentStock && (
+                      <div style={{ fontSize: '0.73rem', color: '#dc2626', fontWeight: 600, marginTop: '4px' }}>
+                        ⚠️ {productFormErrors.currentStock}
+                      </div>
+                    )}
                   </div>
                   <div className="form-group">
-                    <label>Ngưỡng Cảnh Báo Min</label>
-                    <input type="number" min="0" className="form-control" value={newProductForm.minStockLevel} onChange={e => setNewProductForm({ ...newProductForm, minStockLevel: e.target.value })} />
+                    <label>Ngưỡng Cảnh Báo Min *</label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      className="form-control"
+                      style={productFormErrors.minStockLevel ? { borderColor: '#dc2626' } : undefined}
+                      value={newProductForm.minStockLevel}
+                      onChange={e => {
+                        setNewProductForm({ ...newProductForm, minStockLevel: e.target.value });
+                        if (productFormErrors.minStockLevel) setProductFormErrors(prev => ({ ...prev, minStockLevel: '' }));
+                      }}
+                    />
+                    {productFormErrors.minStockLevel && (
+                      <div style={{ fontSize: '0.73rem', color: '#dc2626', fontWeight: 600, marginTop: '4px' }}>
+                        ⚠️ {productFormErrors.minStockLevel}
+                      </div>
+                    )}
                   </div>
                   <div className="form-group">
-                    <label>Ngưỡng Tối Đa Max</label>
-                    <input type="number" min="1" className="form-control" value={newProductForm.maxStockLevel} onChange={e => setNewProductForm({ ...newProductForm, maxStockLevel: e.target.value })} />
+                    <label>Ngưỡng Tối Đa Max *</label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      className="form-control"
+                      style={productFormErrors.maxStockLevel ? { borderColor: '#dc2626' } : undefined}
+                      value={newProductForm.maxStockLevel}
+                      onChange={e => {
+                        setNewProductForm({ ...newProductForm, maxStockLevel: e.target.value });
+                        if (productFormErrors.maxStockLevel) setProductFormErrors(prev => ({ ...prev, maxStockLevel: '' }));
+                      }}
+                    />
+                    {productFormErrors.maxStockLevel && (
+                      <div style={{ fontSize: '0.73rem', color: '#dc2626', fontWeight: 600, marginTop: '4px' }}>
+                        ⚠️ {productFormErrors.maxStockLevel}
+                      </div>
+                    )}
                   </div>
                 </div>
 

@@ -15,7 +15,7 @@ const createProduct = async (req, res) => {
     return res.status(201).json(product);
   } catch (error) {
     console.error('Create product error:', error);
-    return res.status(500).json({ message: 'Lỗi khi tạo sản phẩm mới.' });
+    return res.status(400).json({ message: error.message || 'Lỗi khi tạo sản phẩm mới.' });
   }
 };
 

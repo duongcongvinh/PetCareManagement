@@ -4,6 +4,7 @@ import {
   DollarSign, Download, Check, Truck, User, PawPrint, CreditCard, MapPin, Filter
 } from 'lucide-react';
 import { toast } from './ToastNotification';
+import { parseCancellationNote } from '../utils/cancellationNote';
 
 const ORDER_STATUS_META = {
   DELIVERED: { label: 'Đã giao hàng', badge: 'badge-success' },
@@ -108,7 +109,8 @@ export default function ServiceOrderHistoryPanel({
           (a.customerPhone || '').toLowerCase().includes(q) ||
           (a.serviceName || '').toLowerCase().includes(q) ||
           (a.staffName || '').toLowerCase().includes(q) ||
-          (a.careSummary || '').toLowerCase().includes(q);
+          (a.careSummary || '').toLowerCase().includes(q) ||
+          (a.notes || '').toLowerCase().includes(q);
         return matchStatus && matchCat && matchQ;
       })
       .sort((a, b) => String(b.appointmentDate || '').localeCompare(String(a.appointmentDate || '')));
@@ -435,15 +437,60 @@ export default function ServiceOrderHistoryPanel({
                           <td style={{ whiteSpace: 'nowrap', fontWeight: 800, color: '#059669' }}>
                             {Number(app.totalPrice || app.price || 0).toLocaleString('vi-VN')} đ
                           </td>
-                          <td style={{ maxWidth: 300 }}>
-                            {app.staffName && (
-                              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#0369a1', marginBottom: '3px' }}>
-                                Phụ trách: {app.staffName}
-                              </div>
+                          <td style={{ maxWidth: 320 }}>
+                            {app.status === 'CANCELLED' ? (() => {
+                              const cancelInfo = parseCancellationNote(app);
+                              const isCustomerCancel = cancelInfo.actorType === 'CUSTOMER';
+                              const isStaffCancel = cancelInfo.actorType === 'STAFF' || cancelInfo.actorType === 'ADMIN';
+                              return (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                  <span
+                                    style={{
+                                      alignSelf: 'flex-start',
+                                      fontSize: '0.71rem',
+                                      fontWeight: 800,
+                                      padding: '2px 8px',
+                                      borderRadius: '999px',
+                                      background: isCustomerCancel ? '#fef3c7' : isStaffCancel ? '#fee2e2' : '#f1f5f9',
+                                      color: isCustomerCancel ? '#b45309' : isStaffCancel ? '#b91c1c' : '#475569',
+                                      border: isCustomerCancel
+                                        ? '1px solid #fcd34d'
+                                        : isStaffCancel
+                                          ? '1px solid #fecaca'
+                                          : '1px solid #cbd5e1',
+                                    }}
+                                  >
+                                    {isCustomerCancel
+                                      ? `👤 Khách hàng hủy${cancelInfo.actorName ? ` • ${cancelInfo.actorName}` : ''}`
+                                      : isStaffCancel
+                                        ? `🛡️ ${cancelInfo.actorBadge}${cancelInfo.actorName ? ` • ${cancelInfo.actorName}` : ''}`
+                                        : '🚫 Đã hủy lịch'}
+                                  </span>
+                                  <div
+                                    style={{
+                                      fontSize: '0.78rem',
+                                      color: cancelInfo.hasReason ? '#7f1d1d' : '#94a3b8',
+                                      lineHeight: 1.4,
+                                    }}
+                                  >
+                                    {cancelInfo.hasReason
+                                      ? `Lý do: ${cancelInfo.reason}`
+                                      : 'Chưa ghi nhận lý do hủy'}
+                                  </div>
+                                </div>
+                              );
+                            })() : (
+                              <>
+                                {app.staffName && (
+                                  <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#0369a1', marginBottom: '3px' }}>
+                                    Phụ trách: {app.staffName}
+                                  </div>
+                                )}
+                                <div style={{ fontSize: '0.78rem', color: app.careSummary ? '#065f46' : '#64748b', fontStyle: app.careSummary ? 'italic' : 'normal', lineHeight: 1.4 }}>
+                                  {app.careSummary ? `📝 ${app.careSummary}` : (app.notes || 'Chưa có ghi chú chăm sóc')}
+                                </div>
+                              </>
                             )}
-                            <div style={{ fontSize: '0.78rem', color: app.careSummary ? '#065f46' : '#64748b', fontStyle: app.careSummary ? 'italic' : 'normal', lineHeight: 1.4 }}>
-                              {app.careSummary ? `📝 ${app.careSummary}` : (app.notes || 'Chưa có ghi chú chăm sóc')}
-                            </div>
                           </td>
                           <td style={{ whiteSpace: 'nowrap' }}>
                             <span className={`badge ${statusInfo.badge}`}>{statusInfo.label}</span>

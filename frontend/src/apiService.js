@@ -204,12 +204,14 @@ export const apiService = {
     return res.json();
   },
 
-  cancelAppointment: async (id, token) => {
+  cancelAppointment: async (id, reason, token) => {
+    const resolvedToken = token !== undefined ? token : '';
     const res = await fetch(`${API_BASE_URL}/appointments/${id}/cancel`, {
       method: 'PUT',
-      headers: getHeaders(token)
+      headers: getHeaders(resolvedToken),
+      body: JSON.stringify({ reason: String(reason || '').trim() })
     });
-    return res.json();
+    return parseResponse(res);
   },
 
   // Product & Inventory APIs

@@ -10,7 +10,8 @@ const {
   createOtpEntry,
   verifyAndConsumeOtp,
 } = require('../src/services/authService');
-const { buildAppointmentWhere } = require('../src/services/appointmentService');
+const { buildAppointmentWhere, formatCancellationNote } = require('../src/services/appointmentService');
+const { validateProductPayload } = require('../src/services/inventoryService');
 
 const SECRET = process.env.JWT_SECRET || 'super_secret_petcare_jwt_key_2026';
 
@@ -158,4 +159,60 @@ test('Appointment Scope: CARE_STAFF & ADMIN thấy toàn bộ lịch hẹn cửa
   assert.deepEqual(buildAppointmentWhere({ id: 'cust-1', role: 'CUSTOMER' }), { customerId: 'cust-1' });
   assert.deepEqual(buildAppointmentWhere({ id: 'staff-a', role: 'CARE_STAFF' }), {});
   assert.deepEqual(buildAppointmentWhere({ id: 'admin-1', role: 'ADMIN' }), {});
+});
+
+test('Appointment Cancel Note: Bắt buộc nhập lý do và phân biệt rõ Khách hàng hủy / Nhân viên hủy / Admin hủy', () => {
+  assert.throws(() => formatCancellationNote({ role: 'CUSTOMER', fullName: 'Vĩnh', reason: '' }), /lý do hủy/i);
+  assert.throws(() => formatCancellationNote({ role: 'CARE_STAFF', fullName: 'Nhân Viên A', reason: 'ok' }), /tối thiểu 3 ký tự/i);
+  assert.throws(
+    () => formatCancellationNote({ role: 'CUSTOMER', fullName: 'Vĩnh', reason: 'a'.repeat(501) }),
+    /tối đa 500 ký tự/i
+  );
+
+  assert.equal(
+    formatCancellationNote({ role: 'CUSTOMER', fullName: 'Vĩnh', reason: 'Bận việc đột xuất' }),
+    '[Khách hàng hủy - Vĩnh] Lý do: Bận việc đột xuất'
+  );
+  assert.equal(
+    formatCancellationNote({ role: 'CARE_STAFF', fullName: 'Nhân Viên A', reason: 'Khách gọi điện báo hủy' }),
+    '[Nhân viên hủy - Nhân Viên A] Lý do: Khách gọi điện báo hủy'
+  );
+  assert.equal(
+    formatCancellationNote({ role: 'ADMIN', fullName: 'Nguyễn Văn Admin', reason: 'Điều phối lại lịch bác sĩ' }),
+    '[Admin hủy - Nguyễn Văn Admin] Lý do: Điều phối lại lịch bác sĩ'
+  );
+});
+
+test('Product Validation: Chặn tồn kho = 0 / âm, giá bán = 0, giá vốn = 0, Min = 0 hoặc Max < Min', () => {
+  assert.throws(
+    () => validateProductPayload({ name: 'Test', unitPrice: 150000, costPrice: 100000, currentStock: 0, minStockLevel: 10, maxStockLevel: 100 }, { isCreate: true }),
+    /lớn hơn 0/i
+  );
+  assert.throws(
+    () => validateProductPayload({ currentStock: 0 }, { isCreate: false }),
+    /lớn hơn 0/i
+  );
+  assert.throws(
+    () => validateProductPayload({ currentStock: -5 }, { isCreate: false }),
+    /lớn hơn 0/i
+  );
+  assert.throws(
+    () => validateProductPayload({ name: 'Test', unitPrice: 0, costPrice: 100000, currentStock: 10 }, { isCreate: true }),
+    /Đơn giá bán/i
+  );
+  assert.throws(
+    () => validateProductPayload({ name: 'Test', unitPrice: 150000, costPrice: 0, currentStock: 10 }, { isCreate: true }),
+    /Giá vốn nhập/i
+  );
+  assert.throws(
+    () => validateProductPayload({ name: 'Test', unitPrice: 150000, costPrice: 100000, currentStock: 10, minStockLevel: 0, maxStockLevel: 100 }, { isCreate: true }),
+    /Ngưỡng cảnh báo Min/i
+  );
+  assert.throws(
+    () => validateProductPayload({ name: 'Test', unitPrice: 150000, costPrice: 100000, currentStock: 10, minStockLevel: 50, maxStockLevel: 20 }, { isCreate: true }),
+    /lớn hơn hoặc bằng ngưỡng cảnh báo/i
+  );
+  assert.doesNotThrow(() =>
+    validateProductPayload({ name: 'Hạt Test', unitPrice: 150000, costPrice: 100000, currentStock: 15, minStockLevel: 10, maxStockLevel: 100 }, { isCreate: true })
+  );
 });

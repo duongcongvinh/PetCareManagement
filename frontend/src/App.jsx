@@ -12,6 +12,7 @@ import ToastContainer, { toast, confirmModal } from './components/ToastNotificat
 import FloatingContactWidget from './components/FloatingContactWidget';
 
 import { apiService } from './apiService';
+import { formatLocalCancellationNote } from './utils/cancellationNote';
 import { parseCustomerUrl, getPathForCustomerTab, applyPageSEO } from './seoManager';
 import { 
   INITIAL_PETS, 
@@ -1210,7 +1211,11 @@ export default function App() {
             `Đơn #${createdOrder.id.slice(-6)} — ${createdOrder.items} (${Number(createdOrder.total).toLocaleString('vi-VN')}đ).`
           );
           await syncLiveDatabase();
-          return;
+          return true;
+        } else if (res && res._ok === false && res.message) {
+          toast.error(res.message, 'Không Thể Đặt Hàng');
+          await syncLiveDatabase();
+          return false;
         }
       } catch (e) {}
     }
@@ -1372,20 +1377,58 @@ export default function App() {
     return { success: true };
   };
 
-  const handleCancelAppointment = async (appId) => {
+  const handleCancelAppointment = async (appId, reason) => {
+    const cleanReason = String(reason || '').trim();
+    if (cleanReason.length < 3) {
+      toast.warning('Vui lòng nhập lý do hủy lịch hẹn (tối thiểu 3 ký tự).', 'Thiếu Lý Do Hủy');
+      return { error: 'Vui lòng nhập lý do hủy lịch hẹn.' };
+    }
+
     const target = appointments.find((a) => a.id === appId);
+    let serverAppointment = null;
     try {
-      await apiService.cancelAppointment(appId, authToken);
+      const res = await apiService.cancelAppointment(appId, cleanReason, authToken);
+      if (res && res._ok === false && res.message) {
+        toast.error(res.message, 'Không Thể Hủy Ca Hẹn');
+        return { error: res.message };
+      }
+      if (res && res.appointment) {
+        serverAppointment = res.appointment;
+      }
     } catch (e) {}
 
-    const updated = appointments.map((a) => (a.id === appId ? { ...a, status: 'CANCELLED' } : a));
+    const fallbackSummary = formatLocalCancellationNote({
+      role: currentUser?.role || (portalMode === 'STAFF' ? 'CARE_STAFF' : 'CUSTOMER'),
+      fullName: currentUser?.fullName || (portalMode === 'STAFF' ? 'Nhân viên' : 'Khách hàng'),
+      reason: cleanReason,
+    });
+    const resolvedSummary = serverAppointment?.careSummary || fallbackSummary;
+    const resolvedStaffName =
+      serverAppointment?.staff?.fullName ||
+      (currentUser && currentUser.role !== 'CUSTOMER' ? currentUser.fullName : target?.staffName || null);
+
+    const updated = appointments.map((a) =>
+      a.id === appId
+        ? {
+            ...a,
+            status: 'CANCELLED',
+            careSummary: resolvedSummary,
+            staffName: resolvedStaffName,
+          }
+        : a
+    );
     setAppointments(updated);
     broadcastSync('SYNC_APPOINTMENTS', updated, 'petcare_appointments');
     if (target) {
-      handleAddAuditLog('SYSTEM', 'Hủy lịch hẹn dịch vụ', `Đã hủy ca hẹn "${target.serviceName}" ngày ${target.appointmentDate}.`);
+      handleAddAuditLog(
+        'SYSTEM',
+        'Hủy lịch hẹn dịch vụ',
+        `Đã hủy ca hẹn "${target.serviceName}" ngày ${target.appointmentDate} — ${resolvedSummary}`
+      );
     }
     await syncLiveDatabase();
-    toast.success('Đã hủy ca hẹn thành công. Khung giờ đã được giải phóng!', 'Hủy Ca Hẹn');
+    toast.success('Đã hủy ca hẹn và ghi nhận lý do. Khung giờ đã được giải phóng!', 'Hủy Ca Hẹn');
+    return { success: true };
   };
 
   const handleUpdateProfile = async (profileData) => {
@@ -1794,11 +1837,11 @@ export default function App() {
       name: newProdData.name.trim(),
       sku: (newProdData.sku || 'SKU-' + Math.floor(1000 + Math.random() * 9000)).trim().toUpperCase(),
       category: newProdData.category || 'Thức ăn',
-      unitPrice: parseFloat(newProdData.unitPrice) || 100000,
-      costPrice: parseFloat(newProdData.costPrice) || Math.round((parseFloat(newProdData.unitPrice) || 100000) * 0.65),
-      currentStock: Math.max(0, parseInt(newProdData.currentStock, 10) || 0),
-      minStockLevel: Math.max(0, parseInt(newProdData.minStockLevel, 10) || 10),
-      maxStockLevel: Math.max(1, parseInt(newProdData.maxStockLevel, 10) || 100),
+      unitPrice: Number(newProdData.unitPrice),
+      costPrice: newProdData.costPrice !== '' && newProdData.costPrice !== undefined ? Number(newProdData.costPrice) : Math.round((Number(newProdData.unitPrice) || 0) * 0.65),
+      currentStock: Number(newProdData.currentStock),
+      minStockLevel: newProdData.minStockLevel !== '' && newProdData.minStockLevel !== undefined ? Number(newProdData.minStockLevel) : 10,
+      maxStockLevel: newProdData.maxStockLevel !== '' && newProdData.maxStockLevel !== undefined ? Number(newProdData.maxStockLevel) : 100,
       supplierId: matchedSup?.id || undefined,
       supplierName: newProdData.supplierName || matchedSup?.name || 'Chưa phân bổ NCC',
       image: trimmedImage,
@@ -1818,9 +1861,9 @@ export default function App() {
       const res = await apiService.createProduct(payload, authToken);
       if (res && res.id) {
         created = normalizeProductList([{ ...payload, ...res }], suppliers)[0];
-      } else if (res && !res._ok && res.message) {
+      } else if (res && res._ok === false && res.message) {
         toast.error(res.message, 'Không Thể Thêm Sản Phẩm');
-        return;
+        return false;
       }
     } catch (e) {}
 
@@ -1833,6 +1876,7 @@ export default function App() {
     handleAddAuditLog('INVENTORY', 'Thêm sản phẩm mới', `Thêm "${created.name}" (SKU: ${created.sku}, giá ${Number(created.unitPrice).toLocaleString('vi-VN')}đ).`);
     await syncLiveDatabase();
     toast.success(`Đã thêm sản phẩm mới thành công: ${created.name}`, 'Quản Lý Sản Phẩm');
+    return true;
   };
 
   const handleUpdateProduct = async (productId, updates) => {
@@ -1845,11 +1889,11 @@ export default function App() {
       ...updates,
       name: updates.name ? updates.name.trim() : undefined,
       sku: updates.sku ? updates.sku.trim().toUpperCase() : undefined,
-      unitPrice: updates.unitPrice !== undefined ? parseFloat(updates.unitPrice) || 0 : undefined,
-      costPrice: updates.costPrice !== undefined ? parseFloat(updates.costPrice) || 0 : undefined,
-      currentStock: updates.currentStock !== undefined ? Math.max(0, parseInt(updates.currentStock, 10) || 0) : undefined,
-      minStockLevel: updates.minStockLevel !== undefined ? Math.max(0, parseInt(updates.minStockLevel, 10) || 0) : undefined,
-      maxStockLevel: updates.maxStockLevel !== undefined ? Math.max(1, parseInt(updates.maxStockLevel, 10) || 100) : undefined,
+      unitPrice: updates.unitPrice !== undefined ? Number(updates.unitPrice) : undefined,
+      costPrice: updates.costPrice !== undefined ? Number(updates.costPrice) : undefined,
+      currentStock: updates.currentStock !== undefined ? Number(updates.currentStock) : undefined,
+      minStockLevel: updates.minStockLevel !== undefined ? Number(updates.minStockLevel) : undefined,
+      maxStockLevel: updates.maxStockLevel !== undefined ? Number(updates.maxStockLevel) : undefined,
       supplierId: matchedSup?.id || updates.supplierId,
       image: trimmedImage,
       customImage: hasImageField ? Boolean(trimmedImage) : undefined,
@@ -1864,7 +1908,11 @@ export default function App() {
     };
 
     try {
-      await apiService.updateProduct(productId, payload, authToken);
+      const res = await apiService.updateProduct(productId, payload, authToken);
+      if (res && res._ok === false && res.message) {
+        toast.error(res.message, 'Không Thể Cập Nhật Sản Phẩm');
+        return false;
+      }
     } catch (e) {}
 
     const updated = products.map((p) => (p.id === productId ? { ...p, ...payload } : p));
@@ -1873,6 +1921,7 @@ export default function App() {
     handleAddAuditLog('INVENTORY', 'Cập nhật sản phẩm', `Cập nhật thông tin sản phẩm "${payload.name || productId}" (SKU: ${payload.sku || ''}).`);
     await syncLiveDatabase();
     toast.success(`Đã cập nhật thông tin sản phẩm "${payload.name || ''}"!`, 'Quản Lý Sản Phẩm');
+    return true;
   };
 
   // 4. AI Forecasting & Reorder Proposal Actions
