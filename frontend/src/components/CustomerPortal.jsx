@@ -13,7 +13,8 @@ import {
   PhoneCall, Mail, MapPin, Heart, Zap, User, Edit3, Lock, CreditCard, QrCode, Copy, Check, AlertCircle, RefreshCw, X,
   Gift, RotateCcw, Flame, Activity
 } from 'lucide-react';
-import { toast, confirmModal } from './ToastNotification';
+import { toast, confirmModal, cancelReasonModal } from './ToastNotification';
+import { parseCancellationNote, CUSTOMER_CANCEL_REASONS } from '../utils/cancellationNote';
 import { CONTACT_INFO, openZaloQrModal } from '../contactConfig';
 import { HERO_IMAGES, FALLBACK_IMAGES, getPetAvatar, getServiceImage, getProductImage, getProductFallbackImage } from '../mediaAssets';
 
@@ -513,6 +514,11 @@ export default function CustomerPortal({
     } catch (e) {}
   }, [selectedCartIds]);
 
+  // Quick Quantity Picker Modal (cho cả nút "Thêm Giỏ" và "Mua Ngay")
+  const [quantityModal, setQuantityModal] = useState(null); // { product, mode: 'ADD_TO_CART' | 'BUY_NOW' }
+  const [modalQtyInput, setModalQtyInput] = useState('1');
+  const [modalQtyError, setModalQtyError] = useState('');
+
   // Keep selectedCartIds in sync when items are removed from cart
   useEffect(() => {
     const validIds = new Set(cart.map(i => i.id));
@@ -854,7 +860,24 @@ export default function CustomerPortal({
 
   // Cart Management Functions
   const handleAddToCart = (product, quantity = 1, options = {}) => {
-    const { selectOnly = false } = options || {};
+    const { selectOnly = false, replaceQuantity = false, silentToast = false } = options || {};
+    const liveProduct = products.find((p) => p.id === product.id) || product;
+    const liveStock = Number(liveProduct?.currentStock ?? 0);
+    const parsedQty = Number(quantity);
+
+    if (liveStock <= 0) {
+      toast.error(
+        `Sản phẩm "${product.name}" hiện đã tạm hết hàng (tồn kho: 0). Vui lòng chọn sản phẩm khác hoặc liên hệ Hotline ${CONTACT_INFO.phoneDisplay}!`,
+        'Sản Phẩm Tạm Hết Hàng'
+      );
+      return false;
+    }
+
+    if (!Number.isInteger(parsedQty) || parsedQty <= 0) {
+      toast.warning('Số lượng đặt mua phải là số nguyên lớn hơn 0 (tối thiểu 1)!', 'Số Lượng Không Hợp Lệ');
+      return false;
+    }
+
     if (!currentUser) {
       toast.warning(
         'Vui lòng đăng nhập tài khoản khách hàng để thêm sản phẩm vào giỏ hàng và mua sắm!',
@@ -871,13 +894,18 @@ export default function CustomerPortal({
     }
     const existing = cart.find(item => item.id === product.id);
     if (existing) {
-      if (existing.quantity + quantity > product.currentStock) {
-        toast.warning(`Số lượng mua vượt quá tồn kho hiện có (${product.currentStock} sản phẩm).`, 'Tồn Kho Giới Hạn');
+      const targetQty = replaceQuantity ? parsedQty : existing.quantity + parsedQty;
+      if (targetQty > liveStock) {
+        toast.warning(`Số lượng mua vượt quá tồn kho hiện có (${liveStock} sản phẩm).`, 'Tồn Kho Giới Hạn');
         return false;
       }
-      setCart(cart.map(item => item.id === product.id ? { ...item, quantity: item.quantity + quantity } : item));
+      setCart(cart.map(item => item.id === product.id ? { ...item, currentStock: liveStock, quantity: targetQty } : item));
     } else {
-      setCart([...cart, { ...product, quantity }]);
+      if (parsedQty > liveStock) {
+        toast.warning(`Số lượng mua (${parsedQty}) vượt quá tồn kho hiện có (${liveStock} sản phẩm).`, 'Tồn Kho Giới Hạn');
+        return false;
+      }
+      setCart([...cart, { ...liveProduct, currentStock: liveStock, quantity: parsedQty }]);
     }
 
     if (selectOnly) {
@@ -886,11 +914,121 @@ export default function CustomerPortal({
       setSelectedCartIds(prev => (prev.includes(product.id) ? prev : [...prev, product.id]));
     }
 
-    toast.success(`Đã thêm "${product.name}" vào giỏ hàng Petzera!`, '🛒 Đã Thêm Giỏ Hàng', {
-      actionText: 'Xem Giỏ Hàng',
-      onAction: () => openCartPage()
-    });
+    if (!silentToast) {
+      toast.success(`Đã thêm ${parsedQty} "${product.name}" vào giỏ hàng Petzera!`, '🛒 Đã Thêm Giỏ Hàng', {
+        actionText: 'Xem Giỏ Hàng',
+        onAction: () => openCartPage()
+      });
+    }
     return true;
+  };
+
+  const openQuantityModal = (product, mode = 'ADD_TO_CART') => {
+    const liveProduct = products.find((p) => p.id === product.id) || product;
+    const liveStock = Number(liveProduct?.currentStock ?? 0);
+
+    if (liveStock <= 0) {
+      toast.error(
+        `Sản phẩm "${liveProduct.name}" hiện đã tạm hết hàng (tồn kho: 0). Vui lòng chọn sản phẩm khác hoặc liên hệ Hotline ${CONTACT_INFO.phoneDisplay}!`,
+        'Sản Phẩm Tạm Hết Hàng'
+      );
+      return false;
+    }
+
+    if (!currentUser) {
+      toast.warning(
+        'Vui lòng đăng nhập tài khoản khách hàng để thêm sản phẩm vào giỏ hàng và mua sắm!',
+        'Yêu Cầu Đăng Nhập',
+        {
+          actionText: '🔐 Đăng Nhập Ngay',
+          onAction: () => {
+            if (onOpenLogin) onOpenLogin();
+          }
+        }
+      );
+      if (onOpenLogin) onOpenLogin();
+      return false;
+    }
+
+    if (mode === 'ADD_TO_CART') {
+      const inCartQty = cart.find((c) => c.id === liveProduct.id)?.quantity || 0;
+      if (liveStock - inCartQty <= 0) {
+        toast.warning(
+          `Bạn đã thêm tối đa số lượng tồn kho (${liveStock} sp) của "${liveProduct.name}" vào giỏ hàng rồi!`,
+          'Đã Đạt Giới Hạn Tồn Kho',
+          {
+            actionText: 'Xem Giỏ Hàng',
+            onAction: () => openCartPage(),
+          }
+        );
+        return false;
+      }
+    }
+
+    setQuantityModal({ product: liveProduct, mode });
+    setModalQtyInput('1');
+    setModalQtyError('');
+    return true;
+  };
+
+  const handleConfirmQuantityModal = (e) => {
+    if (e) e.preventDefault();
+    if (!quantityModal?.product) return;
+
+    const { product, mode } = quantityModal;
+    const liveProduct = products.find((p) => p.id === product.id) || product;
+    const liveStock = Number(liveProduct?.currentStock ?? 0);
+    const inCartQty = cart.find((c) => c.id === liveProduct.id)?.quantity || 0;
+    const maxAllowed = mode === 'BUY_NOW' ? liveStock : Math.max(0, liveStock - inCartQty);
+
+    const parsed = Number(modalQtyInput);
+    if (modalQtyInput === '' || Number.isNaN(parsed) || !Number.isInteger(parsed) || parsed <= 0) {
+      setModalQtyError('Số lượng đặt mua phải là số nguyên lớn hơn 0 (tối thiểu 1).');
+      return;
+    }
+    if (parsed > maxAllowed) {
+      setModalQtyError(
+        mode === 'ADD_TO_CART' && inCartQty > 0
+          ? `Trong giỏ đã có ${inCartQty} sp, kho còn ${liveStock} sp — bạn chỉ có thể thêm tối đa ${maxAllowed} sp nữa.`
+          : `Số lượng đặt (${parsed}) vượt quá tồn kho hiện có (tối đa ${maxAllowed} sản phẩm).`
+      );
+      return;
+    }
+
+    if (mode === 'BUY_NOW') {
+      const ok = handleAddToCart(liveProduct, parsed, { selectOnly: true, replaceQuantity: true, silentToast: true });
+      if (ok) {
+        setQuantityModal(null);
+        setCompletedOrderReceipt(null);
+        onTabChange('checkout');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        toast.info(`Đã chọn mua ngay ${parsed} "${liveProduct.name}"!`, '⚡ Mua Ngay');
+      }
+    } else {
+      const ok = handleAddToCart(liveProduct, parsed);
+      if (ok) {
+        setQuantityModal(null);
+      }
+    }
+  };
+
+  const setCartItemDirectQuantity = (productId, rawValue) => {
+    const existing = cart.find((item) => item.id === productId);
+    if (!existing) return;
+    const liveProduct = products.find((p) => p.id === productId);
+    const liveStock = Number(liveProduct?.currentStock ?? existing.currentStock ?? 0);
+
+    const parsed = parseInt(rawValue, 10);
+    if (Number.isNaN(parsed) || parsed <= 0) {
+      toast.warning('Số lượng phải lớn hơn 0 (bấm Xóa nếu bạn muốn bỏ sản phẩm).', 'Số Lượng Không Hợp Lệ');
+      return;
+    }
+    if (parsed > liveStock) {
+      toast.warning(`Số lượng vượt quá tồn kho hiện có (${liveStock} sp)! Đã tự điều chỉnh về mức tối đa.`, 'Tồn Kho Giới Hạn');
+      setCart(cart.map((item) => (item.id === productId ? { ...item, currentStock: liveStock, quantity: Math.max(1, liveStock) } : item)));
+      return;
+    }
+    setCart(cart.map((item) => (item.id === productId ? { ...item, currentStock: liveStock, quantity: parsed } : item)));
   };
 
   const updateCartQuantity = (productId, delta) => {
@@ -992,13 +1130,13 @@ export default function CustomerPortal({
     }
   };
 
-  const finalizeOrderSuccess = (receiptSummary, { paidViaPayOS = false } = {}) => {
+  const finalizeOrderSuccess = async (receiptSummary, { paidViaPayOS = false } = {}) => {
     const finalReceipt = {
       ...receiptSummary,
       paymentStatus: paidViaPayOS ? 'PAID' : 'PENDING',
     };
 
-    onCheckoutOrder(finalReceipt.items, finalReceipt.grandTotal, {
+    const checkoutOk = await onCheckoutOrder(finalReceipt.items, finalReceipt.grandTotal, {
       orderId: finalReceipt.orderId,
       recipientName: finalReceipt.recipientName,
       recipientPhone: finalReceipt.recipientPhone,
@@ -1008,6 +1146,9 @@ export default function CustomerPortal({
       paymentMethod: finalReceipt.paymentMethod,
       status: paidViaPayOS ? 'PAID' : 'PENDING',
     });
+    if (checkoutOk === false) {
+      return;
+    }
 
     const orderedIds = new Set(finalReceipt.items.map(item => item.id));
     setCompletedOrderReceipt(finalReceipt);
@@ -1234,6 +1375,26 @@ export default function CustomerPortal({
     if (!checkoutForm.deliveryAddress.trim()) {
       toast.warning('Vui lòng nhập địa chỉ giao hàng cụ thể!', 'Thiếu Thông Tin');
       return;
+    }
+
+    // Kiểm tra lại tồn kho thực tế trước khi đặt hàng / tạo mã QR thanh toán
+    for (const item of selectedCartItems) {
+      const liveProd = products.find((p) => p.id === item.id);
+      const liveStock = Number(liveProd?.currentStock ?? item.currentStock ?? 0);
+      if (liveStock <= 0) {
+        toast.error(
+          `Sản phẩm "${item.name}" hiện đã tạm hết hàng! Vui lòng bỏ sản phẩm này khỏi giỏ hàng để tiếp tục đặt đơn.`,
+          'Sản Phẩm Đã Hết Hàng'
+        );
+        return;
+      }
+      if (item.quantity > liveStock) {
+        toast.warning(
+          `Sản phẩm "${item.name}" hiện chỉ còn ${liveStock} sp trong kho (bạn đang chọn ${item.quantity}). Vui lòng giảm số lượng!`,
+          'Không Đủ Tồn Kho'
+        );
+        return;
+      }
     }
 
     const orderId = tempOrderCode;
@@ -1469,7 +1630,7 @@ export default function CustomerPortal({
           setSearchQuery={setSearchQuery}
           openServiceDetail={openServiceDetail}
           openProductDetail={openProductDetail}
-          handleAddToCart={handleAddToCart}
+          handleAddToCart={(p) => openQuantityModal(p, 'ADD_TO_CART')}
           handleCopyText={handleCopyText}
           setBookingForm={setBookingForm}
           setShowBookingModal={setShowBookingModal}
@@ -2229,7 +2390,8 @@ export default function CustomerPortal({
           {/* PRODUCT CARDS GRID */}
           <div className="grid-3" style={{ gap: '1.5rem' }}>
             {filteredProducts.map((p) => {
-              const isLowStock = p.currentStock <= p.minStockLevel;
+              const isOutOfStock = Number(p.currentStock ?? 0) <= 0;
+              const isLowStock = !isOutOfStock && p.currentStock <= p.minStockLevel;
               const visual = getCategoryVisual(p.category);
               const brand = getProductBrand(p);
               const savingAmount = Math.round(p.unitPrice * 0.15);
@@ -2267,7 +2429,11 @@ export default function CustomerPortal({
                       {visual.emoji} {p.category}
                     </span>
 
-                    {isLowStock ? (
+                    {isOutOfStock ? (
+                      <span style={{ background: '#fee2e2', color: '#991b1b', fontSize: '0.72rem', fontWeight: 800, padding: '3px 9px', borderRadius: '12px', border: '1px solid #fca5a5', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                        ⛔ Hết hàng
+                      </span>
+                    ) : isLowStock ? (
                       <span style={{ background: '#fef2f2', color: '#dc2626', fontSize: '0.72rem', fontWeight: 800, padding: '3px 9px', borderRadius: '12px', border: '1px solid #fecaca', display: 'flex', alignItems: 'center', gap: '3px' }}>
                         <Flame size={12} /> Sắp hết: {p.currentStock} sp
                       </span>
@@ -2301,7 +2467,7 @@ export default function CustomerPortal({
                       src={getProductImage(p)}
                       alt={p.name}
                       className="media-card-img"
-                      style={{ objectFit: 'contain', width: '100%', height: '100%' }}
+                      style={{ objectFit: 'contain', width: '100%', height: '100%', opacity: isOutOfStock ? 0.5 : 1, filter: isOutOfStock ? 'grayscale(45%)' : 'none' }}
                       referrerPolicy="no-referrer"
                       loading="lazy"
                       onError={(e) => {
@@ -2309,6 +2475,35 @@ export default function CustomerPortal({
                         e.currentTarget.src = getProductFallbackImage(p);
                       }}
                     />
+
+                    {isOutOfStock && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          background: 'rgba(15, 23, 42, 0.22)',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        <span
+                          style={{
+                            background: 'rgba(153, 27, 27, 0.92)',
+                            color: '#ffffff',
+                            fontSize: '0.78rem',
+                            fontWeight: 900,
+                            padding: '6px 14px',
+                            borderRadius: '999px',
+                            letterSpacing: '0.04em',
+                            boxShadow: '0 6px 16px rgba(153, 27, 27, 0.35)',
+                          }}
+                        >
+                          TẠM HẾT HÀNG
+                        </span>
+                      </div>
+                    )}
 
                     {/* Brand Badge */}
                     <div style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(15,23,42,0.82)', backdropFilter: 'blur(6px)', color: '#ffffff', fontSize: '0.7rem', fontWeight: 800, padding: '2px 9px', borderRadius: '20px', letterSpacing: '0.3px', border: '1px solid rgba(255,255,255,0.2)' }}>
@@ -2395,55 +2590,71 @@ export default function CustomerPortal({
                   </div>
 
                   {/* Actions Buttons */}
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <button 
+                  {isOutOfStock ? (
+                    <button
                       type="button"
-                      className="btn btn-secondary" 
-                      style={{ 
-                        flex: 1, 
-                        padding: '0.6rem 0.5rem', 
-                        fontSize: '0.82rem', 
-                        fontWeight: 700,
-                        borderRadius: '12px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '5px'
-                      }} 
-                      disabled={p.currentStock <= 0} 
+                      className="btn"
                       onClick={() => handleAddToCart(p)}
-                    >
-                      <ShoppingCart size={15} /> Thêm Giỏ
-                    </button>
-                    <button 
-                      type="button"
-                      className="btn btn-coral" 
-                      style={{ 
-                        flex: 1, 
-                        padding: '0.6rem 0.5rem', 
-                        fontSize: '0.82rem', 
+                      style={{
+                        width: '100%',
+                        padding: '0.62rem 0.75rem',
+                        fontSize: '0.82rem',
                         fontWeight: 800,
                         borderRadius: '12px',
+                        background: '#f1f5f9',
+                        color: '#64748b',
+                        border: '1px solid #cbd5e1',
+                        cursor: 'not-allowed',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: '5px',
-                        background: 'linear-gradient(135deg, #ff6b35 0%, #ea580c 100%)',
-                        boxShadow: '0 4px 10px rgba(255, 107, 53, 0.25)'
-                      }} 
-                      disabled={p.currentStock <= 0} 
-                      onClick={() => {
-                        const added = handleAddToCart(p, 1, { selectOnly: true });
-                        if (added) {
-                          setCompletedOrderReceipt(null);
-                          onTabChange('checkout');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }
+                        gap: '6px',
                       }}
                     >
-                      <Zap size={15} fill="#fff" /> Mua Ngay
+                      ⛔ Tạm Hết Hàng
                     </button>
-                  </div>
+                  ) : (
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <button 
+                        type="button"
+                        className="btn btn-secondary" 
+                        style={{ 
+                          flex: 1, 
+                          padding: '0.6rem 0.5rem', 
+                          fontSize: '0.82rem', 
+                          fontWeight: 700,
+                          borderRadius: '12px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '5px'
+                        }} 
+                        onClick={() => openQuantityModal(p, 'ADD_TO_CART')}
+                      >
+                        <ShoppingCart size={15} /> Thêm Giỏ
+                      </button>
+                      <button 
+                        type="button"
+                        className="btn btn-coral" 
+                        style={{ 
+                          flex: 1, 
+                          padding: '0.6rem 0.5rem', 
+                          fontSize: '0.82rem', 
+                          fontWeight: 800,
+                          borderRadius: '12px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '5px',
+                          background: 'linear-gradient(135deg, #ff6b35 0%, #ea580c 100%)',
+                          boxShadow: '0 4px 10px rgba(255, 107, 53, 0.25)'
+                        }} 
+                        onClick={() => openQuantityModal(p, 'BUY_NOW')}
+                      >
+                        <Zap size={15} fill="#fff" /> Mua Ngay
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -2656,22 +2867,52 @@ export default function CustomerPortal({
                   {/* Quantity Selector */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '0.4rem 0' }}>
                     <span style={{ fontSize: '0.92rem', fontWeight: 700, color: '#334155' }}>Số lượng đặt mua:</span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <button
                         type="button"
-                        onClick={() => setDetailQuantity(q => Math.max(1, q - 1))}
-                        style={{ width: 38, height: 38, borderRadius: '10px', border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        disabled={Number(dp.currentStock ?? 0) <= 0 || detailQuantity <= 1}
+                        onClick={() => setDetailQuantity(q => Math.max(1, (Number(q) || 1) - 1))}
+                        style={{ width: 38, height: 38, borderRadius: '10px', border: '1px solid #cbd5e1', background: Number(dp.currentStock ?? 0) <= 0 || detailQuantity <= 1 ? '#f1f5f9' : '#ffffff', cursor: Number(dp.currentStock ?? 0) <= 0 || detailQuantity <= 1 ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                       >
                         <Minus size={16} />
                       </button>
-                      <span style={{ minWidth: 36, textAlign: 'center', fontWeight: 900, fontSize: '1.15rem', color: '#0f172a' }}>
-                        {detailQuantity}
-                      </span>
+                      <input
+                        type="number"
+                        min="1"
+                        max={Math.max(1, Number(dp.currentStock ?? 1))}
+                        disabled={Number(dp.currentStock ?? 0) <= 0}
+                        value={detailQuantity}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '') {
+                            setDetailQuantity('');
+                            return;
+                          }
+                          const num = parseInt(val, 10);
+                          if (!Number.isNaN(num)) {
+                            const maxStock = Math.max(1, Number(dp.currentStock ?? 1));
+                            if (num > maxStock) {
+                              toast.warning(`Tồn kho hiện chỉ còn ${maxStock} sản phẩm!`, 'Tồn Kho Giới Hạn');
+                              setDetailQuantity(maxStock);
+                            } else {
+                              setDetailQuantity(Math.max(1, num));
+                            }
+                          }
+                        }}
+                        onBlur={() => {
+                          const num = parseInt(detailQuantity, 10);
+                          const maxStock = Math.max(1, Number(dp.currentStock ?? 1));
+                          if (Number.isNaN(num) || num < 1) setDetailQuantity(1);
+                          else if (num > maxStock) setDetailQuantity(maxStock);
+                        }}
+                        style={{ width: 64, height: 38, textAlign: 'center', fontWeight: 900, fontSize: '1.05rem', color: '#0f172a', border: '1.5px solid #cbd5e1', borderRadius: '10px', outline: 'none' }}
+                      />
                       <button
                         type="button"
-                        onClick={() => setDetailQuantity(q => Math.min(Math.max(1, dp.currentStock), q + 1))}
-                        disabled={detailQuantity >= dp.currentStock}
-                        style={{ width: 38, height: 38, borderRadius: '10px', border: '1px solid #cbd5e1', background: detailQuantity >= dp.currentStock ? '#f1f5f9' : '#ffffff', cursor: detailQuantity >= dp.currentStock ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        onClick={() => setDetailQuantity(q => Math.min(Math.max(1, dp.currentStock), (Number(q) || 1) + 1))}
+                        disabled={Number(dp.currentStock ?? 0) <= 0 || Number(detailQuantity) >= dp.currentStock}
+                        style={{ width: 38, height: 38, borderRadius: '10px', border: '1px solid #cbd5e1', background: Number(dp.currentStock ?? 0) <= 0 || Number(detailQuantity) >= dp.currentStock ? '#f1f5f9' : '#ffffff', cursor: Number(dp.currentStock ?? 0) <= 0 || Number(detailQuantity) >= dp.currentStock ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                       >
                         <Plus size={16} />
                       </button>
@@ -2679,33 +2920,76 @@ export default function CustomerPortal({
                   </div>
 
                   {/* Action CTA Buttons */}
-                  <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={dp.currentStock <= 0}
-                      style={{ flex: 1, minWidth: 170, padding: '0.95rem 1rem', fontSize: '0.95rem', fontWeight: 800, borderRadius: '14px' }}
-                      onClick={() => handleAddToCart(dp, detailQuantity)}
-                    >
-                      <ShoppingCart size={18} /> Thêm Vào Giỏ Hàng
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-coral"
-                      disabled={dp.currentStock <= 0}
-                      style={{ flex: 1, minWidth: 200, padding: '0.95rem 1rem', fontSize: '0.95rem', fontWeight: 800, borderRadius: '14px' }}
-                      onClick={() => {
-                        const added = handleAddToCart(dp, detailQuantity, { selectOnly: true });
-                        if (added) {
-                          setCompletedOrderReceipt(null);
-                          onTabChange('checkout');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }
-                      }}
-                    >
-                      <Zap size={18} fill="#fff" /> Mua Ngay ({(dp.unitPrice * detailQuantity).toLocaleString('vi-VN')} đ)
-                    </button>
-                  </div>
+                  {Number(dp.currentStock ?? 0) <= 0 ? (
+                    <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => handleAddToCart(dp, 1)}
+                        style={{
+                          flex: 1,
+                          minWidth: 200,
+                          padding: '0.95rem 1rem',
+                          fontSize: '0.95rem',
+                          fontWeight: 800,
+                          borderRadius: '14px',
+                          background: '#f1f5f9',
+                          color: '#64748b',
+                          border: '1px solid #cbd5e1',
+                          cursor: 'not-allowed',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        ⛔ Sản Phẩm Tạm Hết Hàng
+                      </button>
+                      <a
+                        href={`tel:${CONTACT_INFO.phoneRaw}`}
+                        className="btn btn-secondary"
+                        style={{
+                          flex: 1,
+                          minWidth: 190,
+                          padding: '0.95rem 1rem',
+                          fontSize: '0.92rem',
+                          fontWeight: 800,
+                          borderRadius: '14px',
+                          color: '#0284c7',
+                          borderColor: '#bae6fd',
+                          background: '#f0f9ff',
+                          textDecoration: 'none',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <PhoneCall size={17} /> Liên Hệ Đặt Trước ({CONTACT_INFO.phoneDisplay})
+                      </a>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ flex: 1, minWidth: 170, padding: '0.95rem 1rem', fontSize: '0.95rem', fontWeight: 800, borderRadius: '14px' }}
+                        onClick={() => handleAddToCart(dp, detailQuantity)}
+                      >
+                        <ShoppingCart size={18} /> Thêm Vào Giỏ Hàng
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-coral"
+                        style={{ flex: 1, minWidth: 200, padding: '0.95rem 1rem', fontSize: '0.95rem', fontWeight: 800, borderRadius: '14px' }}
+                        onClick={() => {
+                          const added = handleAddToCart(dp, detailQuantity, { selectOnly: true, replaceQuantity: true, silentToast: true });
+                          if (added) {
+                            setCompletedOrderReceipt(null);
+                            onTabChange('checkout');
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                            toast.info(`Đã chọn mua ngay ${detailQuantity} "${dp.name}"!`, '⚡ Mua Ngay');
+                          }
+                        }}
+                      >
+                        <Zap size={18} fill="#fff" /> Mua Ngay ({(dp.unitPrice * detailQuantity).toLocaleString('vi-VN')} đ)
+                      </button>
+                    </div>
+                  )}
 
                   {/* Quick Vet/Shop Consultation Box */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '14px', padding: '0.8rem 1rem', fontSize: '0.83rem' }}>
@@ -2835,7 +3119,7 @@ export default function CustomerPortal({
         const freeShipGoal = 500000;
         const missingForFreeShip = Math.max(0, freeShipGoal - cartSubtotal);
         const freeShipPercent = Math.min(100, Math.round((cartSubtotal / freeShipGoal) * 100));
-        const suggestedItems = products.filter(p => !cart.some(c => c.id === p.id)).slice(0, 4);
+        const suggestedItems = products.filter(p => !cart.some(c => c.id === p.id) && p.status !== 'INACTIVE' && Number(p.currentStock ?? 0) > 0).slice(0, 4);
 
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
@@ -3007,7 +3291,7 @@ export default function CustomerPortal({
 
                           {/* Quantity Stepper + Line Total + Delete */}
                           <div style={{ display: 'flex', alignItems: 'center', gap: '1.15rem' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <button
                                 type="button"
                                 onClick={() => updateCartQuantity(item.id, -1)}
@@ -3016,9 +3300,20 @@ export default function CustomerPortal({
                               >
                                 <Minus size={14} />
                               </button>
-                              <span style={{ fontWeight: 900, fontSize: '1rem', minWidth: 26, textAlign: 'center', color: '#0f172a' }}>
-                                {item.quantity}
-                              </span>
+                              <input
+                                type="number"
+                                min="1"
+                                max={Math.max(1, Number(item.currentStock ?? 1))}
+                                value={item.quantity}
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => {
+                                  if (e.target.value !== '') {
+                                    setCartItemDirectQuantity(item.id, e.target.value);
+                                  }
+                                }}
+                                aria-label={`Số lượng ${item.name}`}
+                                style={{ width: 52, height: 32, textAlign: 'center', fontWeight: 900, fontSize: '0.95rem', color: '#0f172a', border: '1px solid #cbd5e1', borderRadius: '9px', outline: 'none' }}
+                              />
                               <button
                                 type="button"
                                 onClick={() => updateCartQuantity(item.id, 1)}
@@ -3210,7 +3505,7 @@ export default function CustomerPortal({
                           type="button"
                           className="btn btn-coral"
                           style={{ width: '100%', padding: '0.48rem', fontSize: '0.8rem' }}
-                          onClick={() => handleAddToCart(item)}
+                          onClick={() => openQuantityModal(item, 'ADD_TO_CART')}
                         >
                           <ShoppingCart size={14} /> Thêm Vào Giỏ
                         </button>
@@ -4210,8 +4505,40 @@ export default function CustomerPortal({
                                       : app.status}
                             </span>
                           </td>
-                          <td style={{ color: app.careSummary ? '#059669' : 'var(--text-muted)', fontStyle: app.careSummary ? 'italic' : 'normal' }}>
-                            {app.careSummary || 'Đang cập nhật từ nhân viên...'}
+                          <td style={{ maxWidth: 300 }}>
+                            {app.status === 'CANCELLED' ? (() => {
+                              const cancelInfo = parseCancellationNote(app);
+                              const isCustomerCancel = cancelInfo.actorType === 'CUSTOMER';
+                              return (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                  <span
+                                    style={{
+                                      alignSelf: 'flex-start',
+                                      fontSize: '0.7rem',
+                                      fontWeight: 800,
+                                      padding: '2px 8px',
+                                      borderRadius: '999px',
+                                      background: isCustomerCancel ? '#fef3c7' : '#fee2e2',
+                                      color: isCustomerCancel ? '#b45309' : '#b91c1c',
+                                      border: isCustomerCancel ? '1px solid #fcd34d' : '1px solid #fecaca',
+                                    }}
+                                  >
+                                    {isCustomerCancel
+                                      ? `👤 Bạn đã hủy${cancelInfo.actorName ? ` (${cancelInfo.actorName})` : ''}`
+                                      : cancelInfo.actorType === 'STAFF' || cancelInfo.actorType === 'ADMIN'
+                                        ? `🛡️ ${cancelInfo.actorBadge}${cancelInfo.actorName ? ` (${cancelInfo.actorName})` : ''}`
+                                        : '🚫 Đã hủy lịch'}
+                                  </span>
+                                  <span style={{ fontSize: '0.78rem', color: cancelInfo.hasReason ? '#7f1d1d' : '#94a3b8', lineHeight: 1.4 }}>
+                                    {cancelInfo.hasReason ? `Lý do: ${cancelInfo.reason}` : 'Chưa ghi nhận lý do hủy'}
+                                  </span>
+                                </div>
+                              );
+                            })() : (
+                              <span style={{ color: app.careSummary ? '#059669' : 'var(--text-muted)', fontStyle: app.careSummary ? 'italic' : 'normal' }}>
+                                {app.careSummary || 'Đang cập nhật từ nhân viên...'}
+                              </span>
+                            )}
                           </td>
                           <td>
                             {app.status === 'PENDING' ? (
@@ -4229,13 +4556,20 @@ export default function CustomerPortal({
                                   className="btn btn-secondary" 
                                   style={{ padding: '0.35rem 0.68rem', fontSize: '0.76rem', color: '#dc2626', borderColor: 'rgba(248, 113, 113, 0.45)', whiteSpace: 'nowrap' }}
                                   onClick={async () => {
-                                    const confirmed = await confirmModal(
-                                      `Bạn có chắc chắn muốn hủy ca hẹn [${app.serviceName}] cho bé ${app.petName}? Khung giờ sẽ được giải phóng lập tức.`,
+                                    const reason = await cancelReasonModal(
+                                      `Bạn có chắc chắn muốn hủy ca hẹn [${app.serviceName}] cho bé ${app.petName} vào khung giờ ${app.timeSlot}? Khung giờ sẽ được giải phóng lập tức.`,
                                       'Xác Nhận Hủy Lịch Hẹn',
-                                      { type: 'danger', confirmText: 'Hủy Lịch Hẹn', cancelText: 'Giữ Lại Ca Hẹn' }
+                                      {
+                                        actorTag: '👤 Hủy từ phía Khách hàng',
+                                        label: 'Lý do hủy lịch hẹn (bắt buộc) *',
+                                        placeholder: 'Vui lòng cho Petzera biết lý do hủy để hỗ trợ bạn tốt hơn...',
+                                        suggestions: CUSTOMER_CANCEL_REASONS,
+                                        confirmText: 'Xác Nhận Hủy Lịch',
+                                        cancelText: 'Giữ Lại Ca Hẹn',
+                                      }
                                     );
-                                    if (confirmed && onCancelAppointment) {
-                                      onCancelAppointment(app.id);
+                                    if (reason && onCancelAppointment) {
+                                      onCancelAppointment(app.id, reason);
                                     }
                                   }}
                                 >
@@ -4802,6 +5136,216 @@ export default function CustomerPortal({
           </div>
         </div>
       )}
+
+      {/* MODAL CHỌN SỐ LƯỢNG MUA / THÊM VÀO GIỎ HÀNG */}
+      {quantityModal && (() => {
+        const { product, mode } = quantityModal;
+        const liveProduct = products.find((p) => p.id === product.id) || product;
+        const liveStock = Number(liveProduct?.currentStock ?? 0);
+        const inCartQty = cart.find((c) => c.id === liveProduct.id)?.quantity || 0;
+        const maxAllowed = mode === 'BUY_NOW' ? liveStock : Math.max(0, liveStock - inCartQty);
+        const parsedQty = Number(modalQtyInput);
+        const validPreviewQty = Number.isInteger(parsedQty) && parsedQty > 0 ? parsedQty : 0;
+        const quickOptions = [1, 2, 3, 5, 10].filter((n) => n <= maxAllowed);
+
+        return (
+          <div
+            className="modal-overlay"
+            style={{ zIndex: 1200 }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setQuantityModal(null);
+            }}
+          >
+            <div className="modal-content animate-fade-in" style={{ maxWidth: 460, padding: '1.6rem', borderRadius: '22px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                <h3 style={{ fontSize: '1.18rem', fontWeight: 800, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  {mode === 'BUY_NOW' ? (
+                    <><Zap size={19} color="#ea580c" fill="#ea580c" /> Chọn Số Lượng Mua Ngay</>
+                  ) : (
+                    <><ShoppingCart size={19} color="#ea580c" /> Chọn Số Lượng Thêm Vào Giỏ</>
+                  )}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setQuantityModal(null)}
+                  style={{ background: '#f1f5f9', border: 'none', borderRadius: '50%', width: 32, height: 32, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* Product Mini Summary */}
+              <div style={{ display: 'flex', gap: '0.85rem', alignItems: 'center', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '0.75rem', marginBottom: '1.1rem' }}>
+                <div style={{ width: 64, height: 64, borderRadius: '12px', background: '#ffffff', border: '1px solid #e2e8f0', padding: '4px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <img
+                    src={getProductImage(liveProduct)}
+                    alt={liveProduct.name}
+                    referrerPolicy="no-referrer"
+                    style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = getProductFallbackImage(liveProduct); }}
+                  />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a', lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                    {liveProduct.name}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem', marginTop: '4px' }}>
+                    <strong style={{ color: '#ea580c', fontSize: '1rem' }}>
+                      {Number(liveProduct.unitPrice || 0).toLocaleString('vi-VN')} đ
+                    </strong>
+                    <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#059669', background: '#ecfdf5', padding: '2px 8px', borderRadius: '999px', border: '1px solid #bbf7d0' }}>
+                      Kho còn: {liveStock} sp
+                    </span>
+                  </div>
+                  {mode === 'ADD_TO_CART' && inCartQty > 0 && (
+                    <div style={{ fontSize: '0.72rem', color: '#0284c7', fontWeight: 700, marginTop: '3px' }}>
+                      Đã có {inCartQty} sp trong giỏ • Có thể thêm tối đa {maxAllowed} sp
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <form onSubmit={handleConfirmQuantityModal} noValidate>
+                <div style={{ marginBottom: '0.9rem' }}>
+                  <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 800, color: '#334155', marginBottom: '0.5rem' }}>
+                    Nhập số lượng muốn đặt (1 – {maxAllowed} sp) *
+                  </label>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = Math.max(1, (parseInt(modalQtyInput, 10) || 1) - 1);
+                        setModalQtyInput(String(next));
+                        setModalQtyError('');
+                      }}
+                      disabled={parsedQty <= 1}
+                      style={{ width: 44, height: 44, borderRadius: '12px', border: '1.5px solid #cbd5e1', background: parsedQty <= 1 ? '#f1f5f9' : '#ffffff', cursor: parsedQty <= 1 ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                    >
+                      <Minus size={18} />
+                    </button>
+
+                    <input
+                      type="number"
+                      min="1"
+                      max={maxAllowed}
+                      step="1"
+                      autoFocus
+                      onFocus={(e) => e.target.select()}
+                      value={modalQtyInput}
+                      onChange={(e) => {
+                        setModalQtyInput(e.target.value);
+                        if (modalQtyError) setModalQtyError('');
+                      }}
+                      placeholder="Nhập số lượng..."
+                      style={{
+                        flex: 1,
+                        height: 44,
+                        textAlign: 'center',
+                        fontSize: '1.15rem',
+                        fontWeight: 900,
+                        color: '#0f172a',
+                        borderRadius: '12px',
+                        border: modalQtyError ? '1.5px solid #dc2626' : '1.5px solid #cbd5e1',
+                        outline: 'none',
+                      }}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = Math.min(maxAllowed, (parseInt(modalQtyInput, 10) || 0) + 1);
+                        setModalQtyInput(String(next));
+                        setModalQtyError('');
+                      }}
+                      disabled={parsedQty >= maxAllowed}
+                      style={{ width: 44, height: 44, borderRadius: '12px', border: '1.5px solid #cbd5e1', background: parsedQty >= maxAllowed ? '#f1f5f9' : '#ffffff', cursor: parsedQty >= maxAllowed ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                    >
+                      <Plus size={18} />
+                    </button>
+                  </div>
+
+                  {quickOptions.length > 1 && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.6rem' }}>
+                      <span style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: 600 }}>Chọn nhanh:</span>
+                      {quickOptions.map((n) => {
+                        const active = parsedQty === n;
+                        return (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => {
+                              setModalQtyInput(String(n));
+                              setModalQtyError('');
+                            }}
+                            style={{
+                              padding: '0.24rem 0.65rem',
+                              borderRadius: '999px',
+                              fontSize: '0.76rem',
+                              fontWeight: 800,
+                              border: active ? '1.5px solid #ea580c' : '1px solid #cbd5e1',
+                              background: active ? '#fff7ed' : '#ffffff',
+                              color: active ? '#ea580c' : '#334155',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {n} sp
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {modalQtyError && (
+                    <div style={{ marginTop: '0.5rem', fontSize: '0.77rem', color: '#dc2626', fontWeight: 700, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '6px 10px' }}>
+                      ⚠️ {modalQtyError}
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Subtotal Preview */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.75rem 1rem', marginBottom: '1.1rem' }}>
+                  <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#9a3412' }}>
+                    Tạm tính ({validPreviewQty} sản phẩm):
+                  </span>
+                  <strong style={{ fontSize: '1.15rem', fontWeight: 900, color: '#ea580c' }}>
+                    {(validPreviewQty * Number(liveProduct.unitPrice || 0)).toLocaleString('vi-VN')} đ
+                  </strong>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.75rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ flex: 0.7, padding: '0.72rem', borderRadius: '12px', justifyContent: 'center' }}
+                    onClick={() => setQuantityModal(null)}
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-coral"
+                    style={{
+                      flex: 1.5,
+                      padding: '0.72rem',
+                      borderRadius: '12px',
+                      fontWeight: 800,
+                      justifyContent: 'center',
+                      background: 'linear-gradient(135deg, #ff6b35 0%, #ea580c 100%)',
+                    }}
+                  >
+                    {mode === 'BUY_NOW' ? (
+                      <><Zap size={16} fill="#fff" /> Mua Ngay ({validPreviewQty || 0} sp)</>
+                    ) : (
+                      <><ShoppingCart size={16} /> Thêm {validPreviewQty || 0} Sp Vào Giỏ</>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* MODAL CẬP NHẬT HỒ SƠ CÁ NHÂN (USE CASE: QUẢN LÝ THÔNG TIN CÁ NHÂN) */}
       {showProfileModal && (

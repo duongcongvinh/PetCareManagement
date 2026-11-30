@@ -389,9 +389,9 @@ async function ensureDefaultOperationalData(prisma) {
       { pet: 'Mun', svc: 'xét nghiệm máu', staff: care2, daysAgo: 15, slot: '21:00 - 22:00', status: 'COMPLETED', notes: 'Kiểm tra chỉ số máu ca tối 24/7.', summary: 'Các chỉ số hồng cầu, bạch cầu, gan thận đều ở mức lý tưởng.' },
 
       // --- LỊCH ĐÃ HỦY (CANCELLED - 3 ca) ---
-      { pet: 'Bim Bim', svc: 'spa grooming', staff: null, daysAgo: 3, slot: '14:00 - 15:00', status: 'CANCELLED', notes: 'Khách bận công tác đột xuất, hẹn đặt lại cuối tuần.', summary: null },
-      { pet: 'Milo', svc: 'tắm dưỡng', staff: null, daysAgo: 6, slot: '10:00 - 11:00', status: 'CANCELLED', notes: 'Bé vừa tiêm phòng nên dời lịch tắm sang tuần sau.', summary: null },
-      { pet: 'Mun', svc: 'khám sức khỏe', staff: null, daysAgo: 9, slot: '16:00 - 17:00', status: 'CANCELLED', notes: 'Khách đổi khung giờ sang ca tối 21:00.', summary: null },
+      { pet: 'Bim Bim', svc: 'spa grooming', staff: null, daysAgo: 3, slot: '14:00 - 15:00', status: 'CANCELLED', notes: 'Đặt gói cắt tỉa cuối tuần.', summary: '[Khách hàng hủy - Đặng Hoàng Long] Lý do: Bận công tác đột xuất, hẹn đặt lại cuối tuần.' },
+      { pet: 'Milo', svc: 'tắm dưỡng', staff: null, daysAgo: 6, slot: '10:00 - 11:00', status: 'CANCELLED', notes: 'Tắm thảo dược dịu nhẹ.', summary: '[Khách hàng hủy - Phạm Quốc Bảo] Lý do: Bé vừa tiêm phòng nên dời lịch tắm sang tuần sau.' },
+      { pet: 'Mun', svc: 'khám sức khỏe', staff: care1, daysAgo: 9, slot: '16:00 - 17:00', status: 'CANCELLED', notes: 'Khám tổng quát định kỳ.', summary: '[Nhân viên hủy - Trần Thị Chăm Sóc] Lý do: Hỗ trợ khách đổi khung giờ sang ca tối 21:00 theo yêu cầu qua điện thoại.' },
     ];
 
     for (const item of seedAppointments) {

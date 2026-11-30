@@ -56,9 +56,36 @@ export const confirmModal = (message, title = 'Xác Nhận Hành Động', optio
   });
 };
 
+export const cancelReasonModal = (message, title = 'Xác Nhận Hủy Lịch Hẹn', options = {}) => {
+  return new Promise((resolve) => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('petcare_cancel_reason_modal', {
+        detail: {
+          title,
+          message,
+          confirmText: options.confirmText || 'Xác Nhận Hủy',
+          cancelText: options.cancelText || 'Giữ Lại',
+          placeholder: options.placeholder || 'Nhập lý do hủy lịch hẹn...',
+          label: options.label || 'Lý do hủy lịch hẹn *',
+          actorTag: options.actorTag || null,
+          suggestions: Array.isArray(options.suggestions) ? options.suggestions : [],
+          minLength: options.minLength || 3,
+          onConfirm: (reason) => resolve(reason),
+          onCancel: () => resolve(null)
+        }
+      }));
+    } else {
+      resolve(null);
+    }
+  });
+};
+
 export default function ToastContainer() {
   const [toasts, setToasts] = useState([]);
   const [confirmState, setConfirmState] = useState(null);
+  const [cancelReasonState, setCancelReasonState] = useState(null);
+  const [cancelReasonText, setCancelReasonText] = useState('');
+  const [cancelReasonError, setCancelReasonError] = useState('');
 
   useEffect(() => {
     const handleToastEvent = (e) => {
@@ -76,12 +103,20 @@ export default function ToastContainer() {
       setConfirmState(e.detail);
     };
 
+    const handleCancelReasonEvent = (e) => {
+      setCancelReasonText('');
+      setCancelReasonError('');
+      setCancelReasonState(e.detail);
+    };
+
     window.addEventListener('petcare_toast', handleToastEvent);
     window.addEventListener('petcare_confirm_modal', handleConfirmEvent);
+    window.addEventListener('petcare_cancel_reason_modal', handleCancelReasonEvent);
 
     return () => {
       window.removeEventListener('petcare_toast', handleToastEvent);
       window.removeEventListener('petcare_confirm_modal', handleConfirmEvent);
+      window.removeEventListener('petcare_cancel_reason_modal', handleCancelReasonEvent);
     };
   }, []);
 
@@ -324,6 +359,182 @@ export default function ToastContainer() {
                 }}
               >
                 {confirmState.confirmText}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. CANCEL APPOINTMENT WITH REQUIRED REASON MODAL */}
+      {cancelReasonState && (
+        <div className="modal-overlay animate-fade-in" style={{ zIndex: 9999999 }}>
+          <div
+            className="modal-content animate-fade-in"
+            style={{
+              maxWidth: 500,
+              padding: '1.85rem',
+              borderRadius: '20px',
+              boxShadow: '0 25px 60px rgba(0,0,0,0.25)',
+              textAlign: 'left'
+            }}
+          >
+            <div style={{ textAlign: 'center', marginBottom: '1.1rem' }}>
+              <div
+                style={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: '50%',
+                  background: 'rgba(239, 68, 68, 0.12)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  margin: '0 auto 0.9rem auto'
+                }}
+              >
+                <ShieldAlert size={28} color="#dc2626" />
+              </div>
+
+              {cancelReasonState.actorTag && (
+                <span
+                  style={{
+                    display: 'inline-block',
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    padding: '3px 10px',
+                    borderRadius: '999px',
+                    marginBottom: '0.45rem',
+                    background: cancelReasonState.actorTag.includes('Khách hàng') ? '#fef3c7' : '#fee2e2',
+                    color: cancelReasonState.actorTag.includes('Khách hàng') ? '#b45309' : '#b91c1c',
+                    border: cancelReasonState.actorTag.includes('Khách hàng') ? '1px solid #fcd34d' : '1px solid #fecaca',
+                  }}
+                >
+                  {cancelReasonState.actorTag}
+                </span>
+              )}
+
+              <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.45rem' }}>
+                {cancelReasonState.title}
+              </h3>
+
+              <p style={{ fontSize: '0.86rem', color: '#475569', lineHeight: 1.5, margin: 0 }}>
+                {cancelReasonState.message}
+              </p>
+            </div>
+
+            {cancelReasonState.suggestions?.length > 0 && (
+              <div style={{ marginBottom: '0.85rem' }}>
+                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '0.4rem' }}>
+                  Chọn nhanh lý do phổ biến:
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                  {cancelReasonState.suggestions.map((item) => {
+                    const active = cancelReasonText.trim() === item;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => {
+                          setCancelReasonText(item);
+                          setCancelReasonError('');
+                        }}
+                        style={{
+                          padding: '0.32rem 0.65rem',
+                          borderRadius: '999px',
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          border: active ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                          background: active ? '#fef2f2' : '#f8fafc',
+                          color: active ? '#b91c1c' : '#334155',
+                          cursor: 'pointer',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        {item}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div style={{ marginBottom: '1.25rem' }}>
+              <label
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  color: '#0f172a',
+                  marginBottom: '0.4rem'
+                }}
+              >
+                <span>{cancelReasonState.label}</span>
+                <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#94a3b8' }}>
+                  {cancelReasonText.trim().length}/500
+                </span>
+              </label>
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={cancelReasonText}
+                onChange={(e) => {
+                  setCancelReasonText(e.target.value);
+                  if (cancelReasonError) setCancelReasonError('');
+                }}
+                placeholder={cancelReasonState.placeholder}
+                autoFocus
+                style={{
+                  width: '100%',
+                  padding: '0.7rem 0.85rem',
+                  borderRadius: '12px',
+                  border: cancelReasonError ? '1.5px solid #dc2626' : '1.5px solid #cbd5e1',
+                  fontSize: '0.85rem',
+                  color: '#0f172a',
+                  background: '#ffffff',
+                  resize: 'vertical',
+                  outline: 'none',
+                  fontFamily: 'inherit',
+                  lineHeight: 1.45,
+                  boxSizing: 'border-box'
+                }}
+              />
+              {cancelReasonError && (
+                <div style={{ fontSize: '0.76rem', color: '#dc2626', fontWeight: 600, marginTop: '0.35rem' }}>
+                  ⚠️ {cancelReasonError}
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.85rem', justifyContent: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ flex: 1, padding: '0.65rem 1rem', borderRadius: '12px' }}
+                onClick={() => {
+                  if (cancelReasonState.onCancel) cancelReasonState.onCancel();
+                  setCancelReasonState(null);
+                }}
+              >
+                {cancelReasonState.cancelText}
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-danger"
+                style={{ flex: 1, padding: '0.65rem 1rem', borderRadius: '12px', fontWeight: 800 }}
+                onClick={() => {
+                  const trimmed = cancelReasonText.trim();
+                  const minLen = cancelReasonState.minLength || 3;
+                  if (trimmed.length < minLen) {
+                    setCancelReasonError(`Vui lòng nhập lý do hủy lịch hẹn (tối thiểu ${minLen} ký tự).`);
+                    return;
+                  }
+                  if (cancelReasonState.onConfirm) cancelReasonState.onConfirm(trimmed);
+                  setCancelReasonState(null);
+                }}
+              >
+                {cancelReasonState.confirmText}
               </button>
             </div>
           </div>

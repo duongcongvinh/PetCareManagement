@@ -5,7 +5,8 @@ import {
   Plus, Edit3, Trash2, X, Check, Package, ShoppingBag, DollarSign, AlertTriangle, Send, Star, MessageSquare, Truck, CreditCard, MapPin
 } from 'lucide-react';
 import { getPetAvatar, getServiceImage, getProductImage, FALLBACK_IMAGES } from '../mediaAssets';
-import { toast, confirmModal } from './ToastNotification';
+import { toast, confirmModal, cancelReasonModal } from './ToastNotification';
+import { parseCancellationNote, STAFF_CANCEL_REASONS } from '../utils/cancellationNote';
 import ServiceOrderHistoryPanel from './ServiceOrderHistoryPanel';
 import ImagePickerField from './ImagePickerField';
 
@@ -420,13 +421,20 @@ export default function CareStaffDashboard({
   };
 
   const handleCancelAppStaff = async (app) => {
-    const ok = await confirmModal(
+    const reason = await cancelReasonModal(
       `Xác nhận hủy ca hẹn [${app.serviceName || app.service?.name}] của bé ${app.petName || app.pet?.name} vào khung giờ ${app.timeSlot}?`,
       'Xác Nhận Hủy Lịch Hẹn',
-      { type: 'danger', confirmText: 'Hủy Lịch Hẹn', cancelText: 'Giữ Lại' }
+      {
+        actorTag: '🛡️ Hủy từ phía Nhân viên',
+        label: 'Lý do hủy lịch hẹn (bắt buộc) *',
+        placeholder: 'VD: Khách gọi điện yêu cầu hủy, trùng ca cấp cứu, bé chưa đủ điều kiện sức khỏe...',
+        suggestions: STAFF_CANCEL_REASONS,
+        confirmText: 'Xác Nhận Hủy Lịch',
+        cancelText: 'Giữ Lại',
+      }
     );
-    if (ok && onCancelAppointment) {
-      onCancelAppointment(app.id);
+    if (reason && onCancelAppointment) {
+      onCancelAppointment(app.id, reason);
     }
   };
 
@@ -876,18 +884,50 @@ export default function CareStaffDashboard({
                 <div style={{ fontSize: '0.84rem', color: '#7f1d1d', opacity: 0.8 }}>Chưa có lịch hẹn nào bị hủy.</div>
               ) : (
                 <div className="grid-3" style={{ gap: '0.85rem' }}>
-                  {cancelledApps.map(app => (
-                    <div key={app.id} className="glass-card" style={{ padding: '0.85rem' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                        <strong>{app.petName || app.pet?.name || 'Thú Cưng'}</strong>
-                        <span className="badge badge-danger">ĐÃ HỦY</span>
+                  {cancelledApps.map(app => {
+                    const cancelInfo = parseCancellationNote(app);
+                    const isCustomerCancel = cancelInfo.actorType === 'CUSTOMER';
+                    return (
+                      <div key={app.id} className="glass-card" style={{ padding: '0.85rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                          <strong>{app.petName || app.pet?.name || 'Thú Cưng'}</strong>
+                          <span
+                            style={{
+                              fontSize: '0.68rem',
+                              fontWeight: 800,
+                              padding: '2px 8px',
+                              borderRadius: '999px',
+                              background: isCustomerCancel ? '#fef3c7' : '#fee2e2',
+                              color: isCustomerCancel ? '#b45309' : '#b91c1c',
+                              border: isCustomerCancel ? '1px solid #fcd34d' : '1px solid #fecaca',
+                            }}
+                          >
+                            {isCustomerCancel ? '👤 ' : '🛡️ '}
+                            {cancelInfo.actorBadge}
+                            {cancelInfo.actorName ? ` (${cancelInfo.actorName})` : ''}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.8rem', color: '#475569', fontWeight: 600 }}>{app.serviceName || app.service?.name}</div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '2px' }}>
+                          {app.appointmentDate} ({app.timeSlot}) • Chủ: {app.customerName || 'Khách hàng'}
+                        </div>
+                        <div
+                          style={{
+                            marginTop: '6px',
+                            fontSize: '0.76rem',
+                            color: cancelInfo.hasReason ? '#7f1d1d' : '#94a3b8',
+                            background: '#fff5f5',
+                            border: '1px solid #fecaca',
+                            borderRadius: '8px',
+                            padding: '5px 8px',
+                            lineHeight: 1.4,
+                          }}
+                        >
+                          <strong>Lý do:</strong> {cancelInfo.reason || 'Chưa ghi nhận lý do hủy'}
+                        </div>
                       </div>
-                      <div style={{ fontSize: '0.8rem', color: '#475569' }}>{app.serviceName || app.service?.name}</div>
-                      <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '2px' }}>
-                        {app.appointmentDate} ({app.timeSlot}) • Chủ: {app.customerName || 'Khách hàng'}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -20,6 +20,62 @@ const resolveSupplierId = async (supplierId, supplierName) => {
   return null;
 };
 
+const validateProductPayload = (
+  { name, unitPrice, costPrice, currentStock, minStockLevel, maxStockLevel },
+  { isCreate = false } = {}
+) => {
+  if (isCreate && (!name || !String(name).trim())) {
+    throw new Error('Vui lòng nhập tên sản phẩm!');
+  }
+
+  if (isCreate || unitPrice !== undefined) {
+    const sell = Number(unitPrice);
+    if (unitPrice === '' || unitPrice === null || Number.isNaN(sell) || sell <= 0) {
+      throw new Error('Đơn giá bán phải lớn hơn 0 đ!');
+    }
+  }
+
+  if (isCreate || (costPrice !== undefined && costPrice !== '')) {
+    const cost = Number(costPrice);
+    if (costPrice === null || Number.isNaN(cost) || cost <= 0) {
+      throw new Error('Giá vốn nhập phải lớn hơn 0 đ!');
+    }
+  }
+
+  if (isCreate || currentStock !== undefined) {
+    const stock = Number(currentStock);
+    if (
+      currentStock === '' ||
+      currentStock === null ||
+      Number.isNaN(stock) ||
+      !Number.isInteger(stock) ||
+      stock <= 0
+    ) {
+      throw new Error('Số lượng tồn kho phải là số nguyên lớn hơn 0 (tối thiểu 1 sản phẩm)!');
+    }
+  }
+
+  let parsedMin;
+  if (minStockLevel !== undefined && minStockLevel !== '') {
+    parsedMin = Number(minStockLevel);
+    if (Number.isNaN(parsedMin) || !Number.isInteger(parsedMin) || parsedMin <= 0) {
+      throw new Error('Ngưỡng cảnh báo Min phải là số nguyên lớn hơn 0 (tối thiểu 1)!');
+    }
+  }
+
+  let parsedMax;
+  if (maxStockLevel !== undefined && maxStockLevel !== '') {
+    parsedMax = Number(maxStockLevel);
+    if (Number.isNaN(parsedMax) || !Number.isInteger(parsedMax) || parsedMax <= 0) {
+      throw new Error('Ngưỡng tối đa Max phải là số nguyên lớn hơn 0 (tối thiểu 1)!');
+    }
+  }
+
+  if (parsedMin !== undefined && parsedMax !== undefined && parsedMax < parsedMin) {
+    throw new Error('Ngưỡng tối đa (Max) phải lớn hơn hoặc bằng ngưỡng cảnh báo (Min)!');
+  }
+};
+
 const createNewProduct = async ({
   name,
   category,
@@ -41,17 +97,21 @@ const createNewProduct = async ({
   usageGuide,
   status,
 }) => {
+  validateProductPayload(
+    { name, unitPrice, costPrice, currentStock, minStockLevel, maxStockLevel },
+    { isCreate: true }
+  );
   const resolvedSupId = await resolveSupplierId(supplierId, supplierName);
   const product = await prisma.product.create({
     data: {
-      name,
+      name: String(name).trim(),
       category,
       sku,
       unitPrice: parseFloat(unitPrice),
       costPrice: parseFloat(costPrice),
-      currentStock: parseInt(currentStock || 0, 10),
-      minStockLevel: parseInt(minStockLevel || 10, 10),
-      maxStockLevel: parseInt(maxStockLevel || 100, 10),
+      currentStock: parseInt(currentStock, 10),
+      minStockLevel: minStockLevel !== undefined && minStockLevel !== '' ? parseInt(minStockLevel, 10) : 10,
+      maxStockLevel: maxStockLevel !== undefined && maxStockLevel !== '' ? parseInt(maxStockLevel, 10) : 100,
       supplierId: resolvedSupId,
       image: image ? String(image).trim() : null,
       brand: brand ? String(brand).trim() : null,
@@ -169,15 +229,27 @@ const updateProduct = async (
     throw new Error('Sản phẩm không tồn tại.');
   }
 
+  validateProductPayload(
+    {
+      name,
+      unitPrice,
+      costPrice,
+      currentStock,
+      minStockLevel: minStockLevel !== undefined ? minStockLevel : existing.minStockLevel,
+      maxStockLevel: maxStockLevel !== undefined ? maxStockLevel : existing.maxStockLevel,
+    },
+    { isCreate: false }
+  );
+
   const data = {};
   if (name !== undefined && String(name).trim()) data.name = String(name).trim();
   if (category !== undefined && String(category).trim()) data.category = String(category).trim();
   if (sku !== undefined && String(sku).trim()) data.sku = String(sku).trim().toUpperCase();
-  if (unitPrice !== undefined && !Number.isNaN(parseFloat(unitPrice))) data.unitPrice = Math.max(0, parseFloat(unitPrice));
-  if (costPrice !== undefined && !Number.isNaN(parseFloat(costPrice))) data.costPrice = Math.max(0, parseFloat(costPrice));
-  if (currentStock !== undefined && !Number.isNaN(parseInt(currentStock, 10))) data.currentStock = Math.max(0, parseInt(currentStock, 10));
-  if (minStockLevel !== undefined && !Number.isNaN(parseInt(minStockLevel, 10))) data.minStockLevel = Math.max(0, parseInt(minStockLevel, 10));
-  if (maxStockLevel !== undefined && !Number.isNaN(parseInt(maxStockLevel, 10))) data.maxStockLevel = Math.max(1, parseInt(maxStockLevel, 10));
+  if (unitPrice !== undefined && !Number.isNaN(parseFloat(unitPrice))) data.unitPrice = parseFloat(unitPrice);
+  if (costPrice !== undefined && !Number.isNaN(parseFloat(costPrice))) data.costPrice = parseFloat(costPrice);
+  if (currentStock !== undefined && !Number.isNaN(parseInt(currentStock, 10))) data.currentStock = parseInt(currentStock, 10);
+  if (minStockLevel !== undefined && !Number.isNaN(parseInt(minStockLevel, 10))) data.minStockLevel = parseInt(minStockLevel, 10);
+  if (maxStockLevel !== undefined && !Number.isNaN(parseInt(maxStockLevel, 10))) data.maxStockLevel = parseInt(maxStockLevel, 10);
   if (supplierId !== undefined || supplierName !== undefined) {
     const resolved = await resolveSupplierId(supplierId, supplierName);
     data.supplierId = resolved;
@@ -261,6 +333,7 @@ const deleteSupplierById = async (id) => {
 };
 
 module.exports = {
+  validateProductPayload,
   getAllProducts,
   createNewProduct,
   updateProduct,

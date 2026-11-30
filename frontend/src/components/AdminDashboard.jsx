@@ -1208,14 +1208,46 @@ export default function AdminDashboard({
   const handleSaveAdminProduct = async (e) => {
     e.preventDefault();
     if (!adminProductForm.name.trim()) {
-      toast.warning('Vui lòng nhập tên sản phẩm!', 'Thiếu Thông Tin');
+      toast.error('Vui lòng nhập tên sản phẩm!', 'Thiếu Thông Tin');
       return;
     }
-    if (editingAdminProduct) {
-      if (onUpdateProduct) await onUpdateProduct(editingAdminProduct.id, adminProductForm);
-    } else {
-      if (onAddProduct) await onAddProduct(adminProductForm);
+    const unitPriceNum = Number(adminProductForm.unitPrice);
+    if (adminProductForm.unitPrice === '' || Number.isNaN(unitPriceNum) || unitPriceNum <= 0) {
+      toast.error('Giá bán lẻ niêm yết phải lớn hơn 0 đ!', 'Giá Không Hợp Lệ');
+      return;
     }
+    const costPriceNum = Number(adminProductForm.costPrice);
+    if (adminProductForm.costPrice === '' || Number.isNaN(costPriceNum) || costPriceNum <= 0) {
+      toast.error('Giá vốn nhập kho phải lớn hơn 0 đ!', 'Giá Không Hợp Lệ');
+      return;
+    }
+    const stockNum = Number(adminProductForm.currentStock);
+    if (adminProductForm.currentStock === '' || Number.isNaN(stockNum) || !Number.isInteger(stockNum) || stockNum <= 0) {
+      toast.error('Số lượng tồn kho phải là số nguyên lớn hơn 0 (tối thiểu 1 sản phẩm)!', 'Tồn Kho Không Hợp Lệ');
+      return;
+    }
+    const minNum = Number(adminProductForm.minStockLevel);
+    if (adminProductForm.minStockLevel === '' || Number.isNaN(minNum) || !Number.isInteger(minNum) || minNum <= 0) {
+      toast.error('Ngưỡng Min Stock phải là số nguyên lớn hơn 0 (tối thiểu 1)!', 'Ngưỡng Tồn Kho');
+      return;
+    }
+    const maxNum = Number(adminProductForm.maxStockLevel);
+    if (adminProductForm.maxStockLevel === '' || Number.isNaN(maxNum) || !Number.isInteger(maxNum) || maxNum <= 0) {
+      toast.error('Định mức Max Stock phải là số nguyên lớn hơn 0 (tối thiểu 1)!', 'Ngưỡng Tồn Kho');
+      return;
+    }
+    if (maxNum < minNum) {
+      toast.error('Định mức Max Stock phải lớn hơn hoặc bằng ngưỡng Min Stock!', 'Ngưỡng Tồn Kho');
+      return;
+    }
+
+    let ok = true;
+    if (editingAdminProduct) {
+      if (onUpdateProduct) ok = (await onUpdateProduct(editingAdminProduct.id, adminProductForm)) !== false;
+    } else {
+      if (onAddProduct) ok = (await onAddProduct(adminProductForm)) !== false;
+    }
+    if (!ok) return;
     setShowAdminProductModal(false);
     setEditingAdminProduct(null);
   };
@@ -4917,7 +4949,7 @@ export default function AdminDashboard({
               </button>
             </div>
 
-            <form onSubmit={handleSaveAdminProduct}>
+            <form onSubmit={handleSaveAdminProduct} noValidate>
               <div className="form-group">
                 <label>Tên Sản Phẩm *</label>
                 <input
@@ -4959,7 +4991,7 @@ export default function AdminDashboard({
                   <div className="admin-input-unit-wrap">
                     <input
                       type="number"
-                      min="0"
+                      min="1"
                       step="1000"
                       className="form-control"
                       value={adminProductForm.unitPrice}
@@ -4974,7 +5006,7 @@ export default function AdminDashboard({
                   <div className="admin-input-unit-wrap">
                     <input
                       type="number"
-                      min="0"
+                      min="1"
                       step="1000"
                       className="form-control"
                       value={adminProductForm.costPrice}
@@ -4988,33 +5020,39 @@ export default function AdminDashboard({
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.8rem' }}>
                 <div className="form-group">
-                  <label>Tồn Kho Hiện Tại</label>
-                  <input
-                    type="number"
-                    min="0"
-                    className="form-control"
-                    value={adminProductForm.currentStock}
-                    onChange={e => setAdminProductForm({ ...adminProductForm, currentStock: e.target.value })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Ngưỡng Min Stock</label>
-                  <input
-                    type="number"
-                    min="0"
-                    className="form-control"
-                    value={adminProductForm.minStockLevel}
-                    onChange={e => setAdminProductForm({ ...adminProductForm, minStockLevel: e.target.value })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Định Mức Max Stock</label>
+                  <label>Tồn Kho Hiện Tại *</label>
                   <input
                     type="number"
                     min="1"
+                    step="1"
+                    className="form-control"
+                    value={adminProductForm.currentStock}
+                    onChange={e => setAdminProductForm({ ...adminProductForm, currentStock: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Ngưỡng Min Stock *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    className="form-control"
+                    value={adminProductForm.minStockLevel}
+                    onChange={e => setAdminProductForm({ ...adminProductForm, minStockLevel: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Định Mức Max Stock *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
                     className="form-control"
                     value={adminProductForm.maxStockLevel}
                     onChange={e => setAdminProductForm({ ...adminProductForm, maxStockLevel: e.target.value })}
+                    required
                   />
                 </div>
               </div>

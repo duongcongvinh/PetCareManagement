@@ -183,7 +183,25 @@ const rescheduleAppointment = async (
   });
 };
 
-const cancelAppointment = async (id, user) => {
+const formatCancellationNote = ({ role, fullName, reason }) => {
+  const cleanReason = String(reason || '').trim();
+  if (cleanReason.length < 3) {
+    throw new Error('Vui lòng nhập lý do hủy lịch hẹn (tối thiểu 3 ký tự).');
+  }
+  if (cleanReason.length > 500) {
+    throw new Error('Lý do hủy lịch hẹn tối đa 500 ký tự.');
+  }
+  const cleanName = String(fullName || '').trim();
+  const actorLabel =
+    role === 'CUSTOMER'
+      ? 'Khách hàng hủy'
+      : role === 'ADMIN'
+        ? 'Admin hủy'
+        : 'Nhân viên hủy';
+  return `[${actorLabel}${cleanName ? ` - ${cleanName}` : ''}] Lý do: ${cleanReason}`;
+};
+
+const cancelAppointment = async (id, user, reason) => {
   const app = await prisma.appointment.findUnique({ where: { id } });
   if (!app) {
     throw new Error('Lịch hẹn không tồn tại.');
@@ -195,10 +213,39 @@ const cancelAppointment = async (id, user) => {
   if (!cancellableStatuses.includes(app.status)) {
     throw new Error('Chỉ có thể hủy ca hẹn khi đang chờ tiếp nhận (PENDING / CONFIRMED).');
   }
+
+  let actorName = user.fullName || '';
+  if (!actorName && user.id) {
+    const actor = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { fullName: true },
+    });
+    actorName = actor?.fullName || '';
+  }
+
+  const careSummary = formatCancellationNote({
+    role: user.role,
+    fullName: actorName,
+    reason,
+  });
+
+  const dataToUpdate = {
+    status: 'CANCELLED',
+    careSummary,
+  };
+  if (user.role !== 'CUSTOMER' && user.id) {
+    dataToUpdate.staffId = user.id;
+  }
+
   return await prisma.appointment.update({
     where: { id },
-    data: { status: 'CANCELLED' },
-    include: { pet: true, service: true },
+    data: dataToUpdate,
+    include: {
+      pet: true,
+      service: true,
+      customer: { select: { fullName: true, phone: true, email: true } },
+      staff: { select: { fullName: true } },
+    },
   });
 };
 
@@ -267,6 +314,7 @@ const deleteService = async (id) => {
 
 module.exports = {
   buildAppointmentWhere,
+  formatCancellationNote,
   getAppointmentsByUser,
   createNewAppointment,
   updateAppointmentStatus,

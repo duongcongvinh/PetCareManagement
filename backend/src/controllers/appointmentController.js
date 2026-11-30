@@ -70,7 +70,8 @@ const rescheduleAppointment = async (req, res) => {
 const cancelAppointment = async (req, res) => {
   try {
     const { id } = req.params;
-    const cancelled = await appointmentService.cancelAppointment(id, req.user);
+    const reason = req.body?.reason ?? req.body?.cancelReason;
+    const cancelled = await appointmentService.cancelAppointment(id, req.user, reason);
     return res.json({
       message: 'Hủy lịch hẹn thành công!',
       appointment: cancelled,
