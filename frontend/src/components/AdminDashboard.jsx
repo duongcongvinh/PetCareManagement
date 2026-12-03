@@ -1892,7 +1892,7 @@ export default function AdminDashboard({
                       <div key={prop.id} className="admin-feed-row">
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', minWidth: 0 }}>
                           <img
-                            src={getProductImage(matched || { name: prop.productName, category: 'Thức ăn' })}
+                            src={getProductImage(matched || { sku: prop.sku, name: prop.productName, category: prop.category || 'Thức ăn' })}
                             alt={prop.productName}
                             referrerPolicy="no-referrer"
                             onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_IMAGES.product; }}
@@ -4045,7 +4045,7 @@ export default function AdminDashboard({
                     >
                       <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', minWidth: 0 }}>
                         <img
-                          src={getProductImage(matchedProd || { name: prop.productName, category: 'Thức ăn' })}
+                          src={getProductImage(matchedProd || { sku: prop.sku, name: prop.productName, category: prop.category || 'Thức ăn' })}
                           alt={prop.productName}
                           referrerPolicy="no-referrer"
                           onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_IMAGES.product; }}
