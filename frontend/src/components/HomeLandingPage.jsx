@@ -255,7 +255,7 @@ export default function HomeLandingPage({
     setShowSplash(true);
   };
 
-  // Curated Featured Services (Spa, Tiêm Phòng, Khám Tổng Quát, Siêu Âm Thai — tương thích cả mock ID lẫn MongoDB ObjectId)
+  // Curated Featured Services (Spa, Tiêm Phòng, Khám Tổng Quát, Trị Liệu Nấm Da — tương thích cả mock ID lẫn MongoDB ObjectId)
   const featuredServices = (() => {
     const pickFirst = (predicates) => {
       for (const pred of predicates) {
@@ -281,10 +281,10 @@ export default function HomeLandingPage({
         s => s.category === 'Khám Bệnh & Trị Liệu'
       ]),
       pickFirst([
-        s => s.id === 's15',
-        s => (s.name || '').toLowerCase().includes('siêu âm thai'),
-        s => (s.name || '').toLowerCase().includes('triệt sản'),
-        s => s.category === 'Khám Bệnh & Trị Liệu'
+        s => s.id === 's25',
+        s => (s.name || '').toLowerCase().includes('ozone'),
+        s => (s.name || '').toLowerCase().includes('nấm da'),
+        s => s.category === 'Spa & Grooming'
       ]),
     ].filter((item, idx, arr) => item && arr.findIndex(x => x && x.id === item.id) === idx);
     const rest = services.filter(s => !picked.some(p => p.id === s.id));
@@ -298,22 +298,14 @@ export default function HomeLandingPage({
       title: 'Spa & Grooming',
       sub: 'Cắt tỉa • Tắm mượt',
       emoji: '✂️',
+      badge: 'HOT',
       bg: 'linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)',
       border: '#fed7aa',
       action: () => { setSelectedServiceCategory('Spa & Grooming'); onTabChange('booking'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
     },
     {
-      title: 'Khoa Sinh Sản',
-      sub: 'Hộ sinh • Siêu âm 24/7',
-      emoji: '🏥',
-      badge: 'HOT',
-      bg: 'linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)',
-      border: '#fecdd3',
-      action: () => { onTabChange('reproduction'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-    },
-    {
       title: 'Khám Bệnh & Trị Liệu',
-      sub: 'Siêu âm • Điều trị • Sinh sản',
+      sub: 'Tổng quát • Xét nghiệm • Da liễu',
       emoji: '🩺',
       bg: 'linear-gradient(135deg, #fefce8 0%, #fef08a 100%)',
       border: '#fde047',
@@ -336,8 +328,16 @@ export default function HomeLandingPage({
       action: () => { setSelectedCategory('Thức ăn'); setSearchQuery(''); onTabChange('shop'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
     },
     {
-      title: 'Phụ Kiện & Cát',
-      sub: 'Đồ chơi • Vận chuyển',
+      title: 'Cát Vệ Sinh Mèo',
+      sub: 'Đậu nành Tofu • Khử mùi',
+      emoji: '🧼',
+      bg: 'linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)',
+      border: '#fecdd3',
+      action: () => { setSelectedCategory('Cát vệ sinh'); setSearchQuery(''); onTabChange('shop'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    },
+    {
+      title: 'Phụ Kiện & Đồ Chơi',
+      sub: 'Dây dắt • Vận chuyển',
       emoji: '🎾',
       bg: 'linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)',
       border: '#ddd6fe',
@@ -354,9 +354,9 @@ export default function HomeLandingPage({
     },
     {
       petName: 'Bé Miu Miu • Mèo Anh Lông Ngắn',
-      serviceTag: 'Khoa Sinh Sản & Siêu Âm Thai',
+      serviceTag: 'Khám Sức Khỏe Tổng Quát & Tiêm Phòng',
       photo: HERO_IMAGES.heroBritishCat,
-      quote: 'Cảm ơn đội ngũ bác sĩ Petzera đã trực hộ sinh lúc nửa đêm cho bé Miu mẹ tròn con vuông 4 bé mèo con khỏe mạnh. Bác sĩ hướng dẫn chăm sau sinh siêu tận tâm.'
+      quote: 'Bác sĩ Petzera khám rất kỹ, kiểm tra tem nhãn vắc xin trực tiếp và giải thích rõ từng chỉ số sức khỏe của bé Miu. Sổ tiêm & lịch nhắc tái khám lưu rất gọn trên hệ thống.'
     },
     {
       petName: 'Bé Max • Golden Retriever',
@@ -379,11 +379,11 @@ export default function HomeLandingPage({
 
   const marqueeItems = [
     '✨ SPA GROOMING 7 BƯỚC CHUẨN 5★',
-    '🏥 KHOA SINH SẢN & HỘ SINH CẤP CỨU 24/7',
+    '🛁 TẮM SỤC OZONE NANO & CẮT TỈA NGHỆ THUẬT',
     '⚡ GIAO HỎA TỐC 2 GIỜ • FREESHIP TỪ 500K',
     '🎁 NHẬP MÃ PETLOVER20 GIẢM NGAY 20%',
     '🛡️ 100% CHÍNH HÃNG ROYAL CANIN • ANF • DR. KYAN',
-    '🩺 KHÁM BỆNH, TIÊM PHÒNG & SIÊU ÂM THAI 24/7'
+    '🩺 KHÁM TỔNG QUÁT, XÉT NGHIỆM & TIÊM PHÒNG 24/7'
   ];
 
   return (
@@ -453,7 +453,7 @@ export default function HomeLandingPage({
 
               <p className="cinema-hero-desc hero-stagger-3">
                 {activeReel.subtitle} Đặt lịch <strong>Spa Grooming 5★</strong> không trùng slot,{' '}
-                <strong>Khoa Sinh Sản 24/7</strong> và mua sắm <strong>{products.length}+ sản phẩm chính hãng</strong> giao nhanh 2H.
+                <strong>Khám Thú Y &amp; Tiêm Phòng 24/7</strong> và mua sắm <strong>{products.length}+ sản phẩm chính hãng</strong> giao nhanh 2H.
               </p>
 
               {/* Glowing CTA Row */}
@@ -515,7 +515,7 @@ export default function HomeLandingPage({
                   <div className="cinema-kpi-num">
                     24<span style={{ color: '#38bdf8' }}>/7</span>
                   </div>
-                  <div className="cinema-kpi-label">Bác sĩ &amp; Hộ sinh trực</div>
+                  <div className="cinema-kpi-label">Bác sĩ &amp; Groomer trực</div>
                 </div>
               </div>
             </div>
@@ -566,7 +566,7 @@ export default function HomeLandingPage({
                 </div>
                 <div>
                   <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#ffffff' }}>100% Chính Hãng</div>
-                  <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.82)', fontWeight: 600 }}>Royal Canin • ANF • VPet&apos;s</div>
+                  <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.82)', fontWeight: 600 }}>Royal Canin • ANF • Dr. Kyan</div>
                 </div>
               </div>
             </div>
@@ -734,117 +734,7 @@ export default function HomeLandingPage({
           </div>
         </section>
 
-        {/* SECTION 4: SIGNATURE SPECIALTY SPOTLIGHT — KHOA SINH SẢN VPET'S 24/7 */}
-        <section className="home-repro-spotlight reveal-on-scroll">
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
-              <span className="badge badge-danger" style={{ fontSize: '0.72rem' }}>🏥 CHUYÊN KHOA MŨI NHỌN</span>
-              <span style={{ fontSize: '0.76rem', color: '#9a3412', fontWeight: 800, letterSpacing: '0.04em' }}>
-                CHUẨN BỆNH VIỆN THÚ Y VPET&apos;S
-              </span>
-            </div>
-
-            <h2 style={{ fontSize: '1.65rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.25, marginBottom: '0.65rem' }}>
-              Khoa Sinh Sản, Siêu Âm Thai &amp; Hộ Sinh Cấp Cứu 24/7
-            </h2>
-
-            <p style={{ fontSize: '0.92rem', color: '#475569', lineHeight: 1.65, marginBottom: '1.15rem' }}>
-              Đồng hành trọn vẹn cùng mẹ bầu chó mèo từ ngày đầu phối giống đến lúc lâm bồn an toàn với trang thiết bị siêu âm Doppler hiện đại và bác sĩ trực cấp cứu suốt đêm.
-            </p>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '1.45rem' }}>
-              {[
-                'Siêu âm Doppler từ ngày 21',
-                'Đỡ đẻ & Mổ đẻ vô trùng C-Section',
-                'Triệt sản Minilap không sẹo từ 280K'
-              ].map((item, i) => (
-                <span
-                  key={i}
-                  style={{
-                    background: 'rgba(255,255,255,0.88)',
-                    border: '1px solid #fed7aa',
-                    borderRadius: '999px',
-                    padding: '0.35rem 0.8rem',
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    color: '#9a3412',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px'
-                  }}
-                >
-                  <CheckCircle size={13} color="#ea580c" /> {item}
-                </span>
-              ))}
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-coral btn-sheen"
-                style={{ padding: '0.8rem 1.45rem', fontSize: '0.9rem', borderRadius: '14px' }}
-                onClick={() => {
-                  onTabChange('reproduction');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-              >
-                Khám Phá Khoa Sinh Sản &amp; Tính Ngày Dự Sinh <ArrowRight size={16} />
-              </button>
-              <a
-                href={`tel:${CONTACT_INFO.phoneRaw}`}
-                className="btn"
-                style={{
-                  background: '#ffffff',
-                  color: '#dc2626',
-                  border: '1.5px solid #fecaca',
-                  padding: '0.78rem 1.25rem',
-                  fontSize: '0.88rem',
-                  borderRadius: '14px'
-                }}
-              >
-                <PhoneCall size={15} /> Cấp Cứu 24/7: {CONTACT_INFO.phoneDisplay}
-              </a>
-            </div>
-          </div>
-
-          <div
-            onClick={() => { onTabChange('reproduction'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            style={{ position: 'relative', borderRadius: '20px', overflow: 'hidden', border: '4px solid #ffffff', boxShadow: '0 18px 38px rgba(234, 88, 12, 0.18)', minHeight: '240px', background: '#fff7ed', cursor: 'pointer' }}
-          >
-            <img
-              src={HERO_IMAGES.reproBanner}
-              alt="Bác sĩ thú y siêu âm và kiểm tra thai cho thú cưng tại Khoa Sinh Sản Petzera"
-              className="home-collage-img"
-              style={{ height: '260px' }}
-              loading="lazy"
-              onError={(e) => { e.currentTarget.src = FALLBACK_IMAGES.service; }}
-            />
-            <div
-              style={{
-                position: 'absolute',
-                bottom: '12px',
-                left: '12px',
-                right: '12px',
-                background: 'rgba(255, 255, 255, 0.94)',
-                backdropFilter: 'blur(8px)',
-                borderRadius: '14px',
-                padding: '0.7rem 0.95rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '0.5rem'
-              }}
-            >
-              <div>
-                <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a' }}>🩺 Công Cụ Tính Ngày Dự Sinh</div>
-                <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>Miễn phí • Chính xác cho Chó &amp; Mèo</div>
-              </div>
-              <span className="badge badge-coral" style={{ fontSize: '0.72rem' }}>Thử Ngay</span>
-            </div>
-          </div>
-        </section>
-
-        {/* SECTION 5: DỊCH VỤ NỔI BẬT (4 CURATED SERVICES) */}
+        {/* SECTION 4: DỊCH VỤ NỔI BẬT (4 CURATED SERVICES) */}
         <section className="glass-panel reveal-on-scroll" style={{ padding: '2rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
             <div>

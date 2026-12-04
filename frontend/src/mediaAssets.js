@@ -50,7 +50,7 @@ export const HERO_VIDEOS = [
     tag: '🐱 Thế Giới Mèo Cưng',
     badge: 'LIVE HD • CHĂM SÓC MÈO 5★',
     title: 'Không Gian Êm Ái & Dinh Dưỡng Chuẩn Nhật',
-    subtitle: 'Spa dịu nhẹ cho mèo, Khoa Sinh Sản hộ sinh 24/7 & thức ăn hạt Royal Canin chính hãng.',
+    subtitle: 'Spa dịu nhẹ cho mèo, khám sức khỏe 24/7 & thức ăn hạt Royal Canin chính hãng.',
     duration: '0:12',
     sources: [
       { url: 'https://upload.wikimedia.org/wikipedia/commons/e/e1/2022-10-18_LJUBLJANA_Doma_CARNIVORA_Felis_catus_DOMA%C4%8CA_MA%C4%8CKA_2.webm', type: 'video/webm' },

@@ -1,4 +1,4 @@
-// Danh mục 24 dịch vụ chuẩn Petzera (3 chuyên mục: Spa & Grooming [8], Y Tế & Tiêm Phòng [6], Khám Bệnh & Trị Liệu [10 - gồm Khoa Sinh Sản])
+// Danh mục 18 dịch vụ chuẩn Petzera (3 chuyên mục: Spa & Grooming [8], Y Tế & Tiêm Phòng [6], Khám Bệnh & Trị Liệu [4])
 // Dùng chung cho seed.js & auto-sync startup (cả local và production)
 
 const DEFAULT_SERVICES = [
@@ -106,7 +106,7 @@ const DEFAULT_SERVICES = [
     category: 'Y Tế & Tiêm Phòng',
   },
 
-  // 3. KHÁM BỆNH & TRỊ LIỆU (10 gói = 4 gói Khám/Trị liệu + 6 gói Khoa Sinh Sản gộp chung)
+  // 3. KHÁM BỆNH & TRỊ LIỆU (4 gói)
   {
     name: 'Khám Sức Khỏe Tổng Quát & Siêu Âm Ổ Bụng Chẩn Đoán',
     legacyNames: ['Khám Sức Khỏe Tổng Quát'],
@@ -136,81 +136,51 @@ const DEFAULT_SERVICES = [
     price: 220000,
     category: 'Khám Bệnh & Trị Liệu',
   },
-  {
-    name: 'Siêu Âm Thai Kỹ Thuật Số Doppler & Dự Sinh Chuẩn Xác',
-    description: 'Chẩn đoán thai sớm từ ngày thứ 21. Đếm túi thai, đo nhịp tim thai bằng máy Doppler chuyên dụng và dự đoán ngày sinh chính xác.',
-    durationMinutes: 25,
-    price: 150000,
-    category: 'Khám Bệnh & Trị Liệu',
-  },
-  {
-    name: 'Gói Hộ Sinh Đỡ Đẻ & Hồi Sức Sơ Sinh An Toàn 24/7',
-    description: 'Bác sĩ thú y trực tiếp theo dõi gò tử cung, hỗ trợ thế thai khó sinh, cắt rốn tiệt trùng và kích thở lồng ấp sơ sinh.',
-    durationMinutes: 120,
-    price: 350000,
-    category: 'Khám Bệnh & Trị Liệu',
-  },
-  {
-    name: 'Phẫu Thuật Mổ Đẻ Cấp Cứu Vô Trùng (C-Section)',
-    description: 'Mổ lấy thai cấp cứu vô trùng khi khó sinh, suy thai hoặc kẹt xương chậu. Gây mê bay hơi Isoflurane an toàn tuyệt đối cho mẹ & con.',
-    durationMinutes: 60,
-    price: 850000,
-    category: 'Khám Bệnh & Trị Liệu',
-  },
-  {
-    name: 'Triệt Sản Mèo Cái / Chó Cái Công Nghệ Minilap Thẩm Mỹ',
-    description: 'Cắt tử cung buồng trứng đường rạch vi phẫu siêu nhỏ 1-1.5cm, khâu chỉ tự tiêu nội bì, không sẹo lồi, hồi phục nhanh sau 24h.',
-    durationMinutes: 45,
-    price: 450000,
-    category: 'Khám Bệnh & Trị Liệu',
-  },
-  {
-    name: 'Thiến Chó Đực / Mèo Đực An Toàn & Kháng Khuẩn',
-    description: 'Tiểu phẫu thiến 15 phút an toàn nhẹ nhàng, loại trừ nguy cơ ung thư tinh hoàn và kiểm soát triệt để hành vi xịt nước tiểu hôi đánh dấu.',
-    durationMinutes: 25,
-    price: 280000,
-    category: 'Khám Bệnh & Trị Liệu',
-  },
-  {
-    name: 'Phẫu Thuật Cấp Cứu Viêm Tử Cung Tích Mủ (Pyometra)',
-    description: 'Giải phóng ổ mủ trong tử cung cho thú cưng bị biến chứng do tiêm thuốc tránh thai dạo hoặc rối loạn nội tiết tố, cứu sống nhiễm trùng máu.',
-    durationMinutes: 75,
-    price: 900000,
-    category: 'Khám Bệnh & Trị Liệu',
-  },
 ];
 
-const REMOVED_HOTEL_CATEGORIES = ['Khách Sạn & Lưu Trú'];
+const REMOVED_CATEGORIES = ['Khách Sạn & Lưu Trú', 'Khoa Sinh Sản'];
 
 const normalizeName = (str) => String(str || '').trim().toLowerCase();
 
-const isRemovedHotelService = (svc) => {
+const isRemovedService = (svc) => {
   if (!svc) return false;
-  if (REMOVED_HOTEL_CATEGORIES.includes(svc.category)) return true;
+  if (REMOVED_CATEGORIES.includes(svc.category)) return true;
   const cat = normalizeName(svc.category);
   const name = normalizeName(svc.name);
   return (
     cat.includes('khách sạn') ||
     cat.includes('lưu trú') ||
+    cat.includes('sinh sản') ||
     name.includes('khách sạn') ||
     name.includes('lưu trú') ||
     name.includes('trông giữ trong ngày') ||
     name.includes('pet daycare') ||
     name.includes('cat condo') ||
     name.includes('vip suite') ||
-    name.includes('royal penthouse')
+    name.includes('royal penthouse') ||
+    name.includes('siêu âm thai') ||
+    name.includes('doppler') ||
+    name.includes('đỡ đẻ') ||
+    name.includes('hộ sinh') ||
+    name.includes('mổ đẻ') ||
+    name.includes('c-section') ||
+    name.includes('triệt sản') ||
+    name.includes('minilap') ||
+    name.includes('thiến') ||
+    name.includes('viêm tử cung') ||
+    name.includes('pyometra')
   );
 };
 
 /**
- * Đồng bộ an toàn (idempotent) 24 gói dịch vụ chuẩn thuộc 3 chuyên mục vào MongoDB:
- * 1. Gộp danh mục cũ 'Khám Bệnh' và 'Khoa Sinh Sản' vào 'Khám Bệnh & Trị Liệu'.
- * 2. Dọn bỏ các gói 'Khách Sạn & Lưu Trú' không còn sử dụng (chỉ xóa khi không có lịch hẹn tham chiếu).
+ * Đồng bộ an toàn (idempotent) 18 gói dịch vụ chuẩn thuộc 3 chuyên mục vào MongoDB:
+ * 1. Chuẩn hóa danh mục cũ 'Khám Bệnh' thành 'Khám Bệnh & Trị Liệu'.
+ * 2. Dọn bỏ các gói 'Khách Sạn & Lưu Trú' và 'Khoa Sinh Sản' không còn sử dụng (chỉ xóa khi không có lịch hẹn tham chiếu).
  * 3. Tạo bổ sung / cập nhật các dịch vụ chuẩn còn thiếu mà không làm hỏng ObjectId lịch hẹn hiện hữu.
  */
 async function ensureDefaultServices(prisma) {
   await prisma.serviceCatalog.updateMany({
-    where: { category: { in: ['Khám Bệnh', 'Khoa Sinh Sản'] } },
+    where: { category: { in: ['Khám Bệnh'] } },
     data: { category: 'Khám Bệnh & Trị Liệu' },
   });
 
@@ -218,7 +188,7 @@ async function ensureDefaultServices(prisma) {
   let removedCount = 0;
 
   for (const svc of existing) {
-    if (!isRemovedHotelService(svc)) continue;
+    if (!isRemovedService(svc)) continue;
     const refCount = await prisma.appointment.count({ where: { serviceId: svc.id } });
     if (refCount === 0) {
       await prisma.serviceCatalog.delete({ where: { id: svc.id } });
@@ -226,7 +196,7 @@ async function ensureDefaultServices(prisma) {
     }
   }
 
-  const remaining = existing.filter((s) => !isRemovedHotelService(s));
+  const remaining = existing.filter((s) => !isRemovedService(s));
   const existingByName = new Map(remaining.map((s) => [normalizeName(s.name), s]));
 
   let createdCount = 0;

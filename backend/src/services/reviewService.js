@@ -16,14 +16,14 @@ const DEFAULT_REVIEWS = [
   },
   {
     targetType: 'SERVICE',
-    targetId: 's15',
-    targetName: 'Siêu Âm Thai Kỹ Thuật Số Doppler & Dự Sinh Chuẩn Xác',
+    targetId: 's14',
+    targetName: 'Trị Liệu Nấm Da, Xông Hơi Khí Dung & Phục Hồi Lông Hư Tổn',
     customerName: 'Hoàng Thị Yến',
     petName: 'Bé Miu Miu • Mèo Anh Lông Ngắn',
     rating: 5,
     comment:
-      'Cảm ơn đội ngũ bác sĩ Petzera đã siêu âm chuẩn xác và trực hộ sinh lúc nửa đêm cho bé Miu mẹ tròn con vuông 4 bé mèo con khỏe mạnh. Bác sĩ hướng dẫn chăm sau sinh siêu tận tâm.',
-    staffReply: 'Chúc mừng gia đình bé Miu Miu đón 4 thiên thần nhỏ khỏe mạnh! Petzera luôn trực 24/7 đồng hành cùng mẹ con bé ạ.',
+      'Bé Miu bị nấm kẽ chân kéo dài nhưng sau liệu trình ánh sáng xanh và ngâm thảo mộc ở Petzera đã khỏi hẳn, lông mọc lại dày mượt. Bác sĩ hướng dẫn chăm sóc tại nhà rất tận tâm.',
+    staffReply: 'Cảm ơn chị Yến và bé Miu Miu đã tin tưởng Petzera! Chúc bé luôn có bộ lông khỏe mượt ạ.',
   },
   {
     targetType: 'PRODUCT',
@@ -82,14 +82,14 @@ const DEFAULT_REVIEWS = [
   },
   {
     targetType: 'SERVICE',
-    targetId: 's18',
-    targetName: 'Triệt Sản Mèo Cái / Chó Cái Công Nghệ Minilap Thẩm Mỹ',
+    targetId: 's30',
+    targetName: 'Xét Nghiệm Máu Sinh Hóa 14 Chỉ Số & Tầm Soát Ký Sinh Trùng Máu',
     customerName: 'Võ Thị Thanh Trúc',
     petName: 'Bé Bơ • Mèo Ragdoll',
     rating: 5,
     comment:
-      'Vết mổ Minilap bé xíu chưa tới 1.5cm, khâu chỉ tự tiêu nên không phải tháo chỉ. Hôm sau bé đã ăn uống đi lại bình thường, bác sĩ còn gọi hỏi thăm mỗi ngày.',
-    staffReply: 'Petzera rất vui khi bé Bơ hồi phục nhanh chóng ạ! Chị nhớ cho bé đeo vòng cổ chống liếm đủ 5 ngày nhé.',
+      'Bác sĩ lấy máu rất nhẹ tay nên bé Bơ không bị hoảng sợ, trả kết quả phân tích 14 chỉ số gan thận nhanh chóng và tư vấn chế độ dinh dưỡng cực kỳ dễ hiểu.',
+    staffReply: 'Petzera rất vui khi bé Bơ có kết quả xét nghiệm khỏe mạnh ạ! Hẹn gặp bé ở lịch kiểm tra định kỳ tới nhé.',
   },
   {
     targetType: 'SERVICE',

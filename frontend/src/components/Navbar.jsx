@@ -1,5 +1,5 @@
 import React from 'react';
-import { User, LogOut, Shield, ShoppingBag, PhoneCall, Home, Calendar, Heart, Clock, UserCheck, Activity, Info, ExternalLink, ChevronRight, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { User, LogOut, Shield, ShoppingBag, PhoneCall, Home, Calendar, Heart, Clock, UserCheck, Info, ExternalLink, ChevronRight, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { CONTACT_INFO } from '../contactConfig';
 import BrandLogo from './BrandLogo';
 
@@ -186,7 +186,6 @@ export default function Navbar({
             {[
               { id: 'home', path: '/', label: 'Trang Chủ', icon: Home },
               { id: 'about', path: '/ve-chung-toi', label: 'Về Chúng Tôi', icon: Info },
-              { id: 'reproduction', path: '/khoa-sinh-san', label: 'Khoa Sinh Sản', icon: Activity, isSpecial: true },
               { id: 'booking', path: '/dich-vu-spa', label: 'Dịch Vụ Spa', icon: Calendar },
               { id: 'shop', path: '/cua-hang', label: 'Cửa Hàng', icon: ShoppingBag },
               { id: 'pets', path: '/thu-cung', label: 'Thú Cưng', icon: Heart },

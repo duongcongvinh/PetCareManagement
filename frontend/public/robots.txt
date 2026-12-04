@@ -2,7 +2,7 @@ User-agent: *
 Allow: /
 Allow: /dich-vu-spa
 Allow: /cua-hang
-Allow: /khoa-sinh-san
+Allow: /ve-chung-toi
 
 # Chặn bot tìm kiếm lập chỉ mục cổng nội bộ, giỏ hàng cá nhân và API
 Disallow: /admin

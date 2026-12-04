@@ -33,12 +33,23 @@ const LEGACY_MOCK_ORDER_IDS = new Set(['ORD-001', 'ORD-002']);
 const LEGACY_MOCK_LOG_IDS = new Set(['log-1', 'log-2', 'log-3']);
 const isMongoObjectId = (id) => /^[0-9a-fA-F]{24}$/.test(String(id || ''));
 
+const isRemovedService = (s) => {
+  if (!s) return true;
+  const cat = String(s.category || '').toLowerCase();
+  const name = String(s.name || '').toLowerCase();
+  if (cat.includes('khách sạn') || cat.includes('lưu trú') || cat.includes('sinh sản')) return true;
+  return [
+    'khách sạn', 'lưu trú', 'siêu âm thai', 'doppler', 'đỡ đẻ', 'hộ sinh',
+    'mổ đẻ', 'c-section', 'triệt sản', 'minilap', 'thiến', 'viêm tử cung', 'pyometra'
+  ].some((kw) => name.includes(kw));
+};
+
 const normalizeServiceList = (list) => {
   if (!Array.isArray(list)) return [];
   return list
-    .filter((s) => s && s.category !== 'Khách Sạn & Lưu Trú')
+    .filter((s) => !isRemovedService(s))
     .map((s) =>
-      s.category === 'Khoa Sinh Sản' || s.category === 'Khám Bệnh'
+      s.category === 'Khám Bệnh'
         ? { ...s, category: 'Khám Bệnh & Trị Liệu' }
         : s
     );
@@ -306,7 +317,7 @@ export default function App() {
     ADMIN: ['overview', 'reports-admin', 'catalog-admin', 'accounts-admin', 'roles-admin', 'approve-proposals', 'suppliers-admin', 'system-settings'],
     CARE_STAFF: ['queue', 'orders-mgmt', 'history-logs', 'services', 'promotions', 'pets-logs', 'reports'],
     WAREHOUSE_STAFF: ['inventory', 'products-mgmt', 'demand-forecast', 'reorder-proposals'],
-    CUSTOMER: ['home', 'about', 'booking', 'service-detail', 'cart', 'shop', 'product-detail', 'checkout', 'pets', 'history', 'profile', 'reproduction'],
+    CUSTOMER: ['home', 'about', 'booking', 'service-detail', 'cart', 'shop', 'product-detail', 'checkout', 'pets', 'history', 'profile'],
   };
 
   const getDefaultTabForRole = (role) => {

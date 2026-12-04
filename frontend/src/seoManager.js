@@ -3,7 +3,6 @@
 export const CUSTOMER_TAB_PATHS = {
   home: '/',
   about: '/ve-chung-toi',
-  reproduction: '/khoa-sinh-san',
   booking: '/dich-vu-spa',
   shop: '/cua-hang',
   cart: '/gio-hang',
@@ -58,11 +57,11 @@ export function getPathForCustomerTab(tab, productId = null, serviceId = null) {
 
 const CUSTOMER_SEO_META = {
   home: {
-    title: 'Petzera — Spa Thú Cưng, Khám Thú Y & Khoa Sinh Sản 24/7 | Pet Shop Chính Hãng',
+    title: 'Petzera — Spa Thú Cưng, Khám Thú Y 24/7 & Pet Shop Chính Hãng',
     description:
-      'Petzera cung cấp dịch vụ Spa Grooming cắt tỉa lông chó mèo, Tiêm phòng vắc xin, Khám bệnh trị liệu & Khoa Sinh Sản hộ sinh 24/7 và Pet Shop chính hãng giao nhanh 2H.',
+      'Petzera cung cấp dịch vụ Spa Grooming cắt tỉa lông chó mèo, Tiêm phòng vắc xin, Khám bệnh & Trị liệu thú y 24/7 và Pet Shop chính hãng giao nhanh 2H.',
     keywords:
-      'Petzera, spa thú cưng, cắt tỉa lông chó mèo, khám bệnh thú y, khoa sinh sản thú cưng, tiêm phòng vắc xin, pet shop chính hãng, thức ăn Royal Canin',
+      'Petzera, spa thú cưng, cắt tỉa lông chó mèo, khám bệnh thú y, tiêm phòng vắc xin, pet shop chính hãng, thức ăn Royal Canin',
     robots: 'index, follow',
     breadcrumbName: 'Trang Chủ',
   },
@@ -75,21 +74,12 @@ const CUSTOMER_SEO_META = {
     robots: 'index, follow',
     breadcrumbName: 'Về Chúng Tôi',
   },
-  reproduction: {
-    title: 'Khoa Sinh Sản Thú Cưng 24/7 — Siêu Âm Thai, Đỡ Đẻ & Triệt Sản Minilap | Petzera',
-    description:
-      'Chuyên khoa sinh sản & hộ sinh thú y 24/7 tại Petzera: siêu âm Doppler chuẩn xác, máy tính ngày dự sinh chó mèo, đỡ đẻ mổ đẻ Isoflurane và triệt sản Minilap không sẹo.',
-    keywords:
-      'khoa sinh sản thú cưng, siêu âm thai chó mèo, đỡ đẻ chó mèo 24/7, mổ đẻ thú cưng, triệt sản Minilap, tính ngày dự sinh chó mèo',
-    robots: 'index, follow',
-    breadcrumbName: 'Khoa Sinh Sản',
-  },
   booking: {
     title: 'Dịch Vụ Spa Grooming, Tiêm Phòng & Khám Bệnh Trị Liệu Thú Cưng | Petzera',
     description:
-      'Đặt lịch Spa Grooming 7 bước, cắt tỉa tạo kiểu Teddy, tiêm vắc xin 5 trong 1, khám bệnh tổng quát, siêu âm thai & triệt sản Minilap — khóa khung giờ online không trùng slot.',
+      'Đặt lịch Spa Grooming 7 bước, cắt tỉa tạo kiểu Teddy, tiêm vắc xin 5 trong 1, khám bệnh tổng quát, xét nghiệm sinh hóa & trị liệu nấm da — khóa khung giờ online không trùng slot.',
     keywords:
-      'đặt lịch spa thú cưng, bảng giá tắm cắt tỉa chó mèo, tiêm phòng vắc xin chó mèo, khám bệnh trị liệu thú cưng, siêu âm thai triệt sản',
+      'đặt lịch spa thú cưng, bảng giá tắm cắt tỉa chó mèo, tiêm phòng vắc xin chó mèo, khám bệnh trị liệu thú cưng, tắm sục ozone',
     robots: 'index, follow',
     breadcrumbName: 'Dịch Vụ Spa & Thú Y',
   },
@@ -399,28 +389,6 @@ export function applyPageSEO({ portalMode, activeRole, activeTab, selectedProduc
           },
         },
       })),
-    });
-  } else if (activeTab === 'reproduction') {
-    graph.push({
-      '@type': 'FAQPage',
-      mainEntity: [
-        {
-          '@type': 'Question',
-          name: 'Chó mèo mang thai bao nhiêu ngày thì sinh?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Thời gian mang thai trung bình ở chó là 58 đến 68 ngày (trung bình 63 ngày) và ở mèo là 63 đến 67 ngày (trung bình 65 ngày).',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'Triệt sản Minilap cho chó mèo có cần cắt chỉ không?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Công nghệ triệt sản vi phẫu Minilap tại Petzera tạo đường mổ siêu nhỏ 1 - 1.5cm, khâu chỉ tự tiêu thẩm mỹ nội bì nên không cần tái khám cắt chỉ và bé hồi phục sau 24 giờ.',
-          },
-        },
-      ],
     });
   }
 

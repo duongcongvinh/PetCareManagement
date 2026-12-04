@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import ReproductionClinic from './ReproductionClinic';
 import BrandLogo from './BrandLogo';
 import HomeLandingPage from './HomeLandingPage';
 import AboutUsSection from './AboutUsSection';
@@ -299,30 +298,9 @@ const getProductRichDetails = (p) => {
   });
 };
 
-const isReproductiveService = (s) => {
-  if (!s) return false;
-  const cat = (s.category || '').toLowerCase();
-  const n = (s.name || '').toLowerCase();
-  return (
-    cat.includes('sinh sản') ||
-    n.includes('siêu âm thai') ||
-    n.includes('doppler') ||
-    n.includes('đỡ đẻ') ||
-    n.includes('hộ sinh') ||
-    n.includes('mổ đẻ') ||
-    n.includes('c-section') ||
-    n.includes('triệt sản') ||
-    n.includes('minilap') ||
-    n.includes('thiến') ||
-    n.includes('viêm tử cung') ||
-    n.includes('pyometra')
-  );
-};
-
 const getServiceRichDetails = (s) => {
   if (!s) return { steps: [], prepNote: '', targetPet: 'Chó & Mèo', standard: 'Chuẩn Petzera 5★' };
   const cat = (s.category || '').toLowerCase();
-  const n = (s.name || '').toLowerCase();
 
   const parseCustomSteps = (raw) => {
     if (!raw || !String(raw).trim()) return null;
@@ -347,21 +325,6 @@ const getServiceRichDetails = (s) => {
     prepNote: (s.prepNote && String(s.prepNote).trim()) || base.prepNote,
   });
 
-  if (isReproductiveService(s)) {
-    return applyCustomService({
-      targetPet: n.includes('đực') ? 'Chó đực / Mèo đực từ 6 tháng tuổi trở lên' : 'Chó cái / Mèo cái cần khám thai, hộ sinh hoặc triệt sản',
-      standard: 'Phòng phẫu thuật vô trùng áp lực dương • Gây mê bay hơi Isoflurane',
-      steps: [
-        { title: 'Thăm khám lâm sàng & xét nghiệm tiền mê', desc: 'Bác sĩ thú y kiểm tra nhịp tim, thân nhiệt, xét nghiệm máu cơ bản và đánh giá thể trạng trước khi tiến hành.' },
-        { title: 'Chuẩn bị vô trùng & thiết bị chuyên khoa', desc: 'Sát khuẩn dụng cụ 100%, chuẩn bị máy siêu âm Doppler / hệ thống gây mê bay hơi Isoflurane và lồng ấp ICU.' },
-        { title: 'Thực hiện thủ thuật / liệu trình chuyên sâu', desc: 'Bác sĩ CKI trực tiếp thực hiện theo phác đồ an toàn tối đa, theo dõi sinh hiệu liên tục suốt quá trình.' },
-        { title: 'Hồi sức hậu phẫu & dặn dò chăm sóc tại nhà', desc: 'Chăm sóc tỉnh mê trong phòng ấm, cấp đơn thuốc hậu phẫu và hướng dẫn chế độ dinh dưỡng phục hồi.' }
-      ],
-      prepNote: n.includes('phẫu thuật') || n.includes('triệt sản') || n.includes('thiến') || n.includes('mổ đẻ')
-        ? 'Nên cho bé nhịn ăn 6–8 tiếng trước giờ phẫu thuật (vẫn có thể uống ít nước). Đưa bé trong lồng vận chuyển kín gió và báo bác sĩ nếu bé có tiền sử dị ứng thuốc.'
-        : 'Đem theo sổ tiêm phòng / ngày phối giống gần nhất để bác sĩ chẩn đoán và dự sinh chuẩn xác nhất.'
-    });
-  }
   if (cat.includes('tiêm') || cat.includes('y tế') || cat.includes('khám')) {
     return applyCustomService({
       targetPet: 'Chó & Mèo ở mọi giai đoạn phát triển',
@@ -1738,17 +1701,6 @@ export default function CustomerPortal({
         </div>
       )}
 
-      {/* 2.5 KHOA SINH SẢN & HỘ SINH THÚ CƯNG (THEO CHUẨN VPETS.VN) */}
-      {activeTab === 'reproduction' && (
-        <ReproductionClinic 
-          onBookService={(serviceId) => {
-            setBookingForm(prev => ({ ...prev, serviceId }));
-            setShowBookingModal(true);
-          }}
-          services={services}
-        />
-      )}
-
       {/* 3. DỊCH VỤ & ĐẶT LỊCH TAB (booking tab) */}
       {activeTab === 'booking' && (
         <div>
@@ -1770,7 +1722,7 @@ export default function CustomerPortal({
                 type="text"
                 value={serviceSearchQuery}
                 onChange={e => setServiceSearchQuery(e.target.value)}
-                placeholder="Tìm dịch vụ Spa, tiêm phòng, khám bệnh, siêu âm, triệt sản..."
+                placeholder="Tìm dịch vụ Spa, tiêm phòng, khám tổng quát, xét nghiệm, trị nấm da..."
                 style={{ background: 'transparent', border: 'none', color: '#0f172a', fontSize: '0.88rem', outline: 'none', width: '100%', fontWeight: 500 }}
               />
               {serviceSearchQuery && (
@@ -1784,7 +1736,7 @@ export default function CustomerPortal({
                 { id: 'ALL', label: '🌟 Tất Cả Dịch Vụ' },
                 { id: 'Spa & Grooming', label: '✂️ Spa & Grooming' },
                 { id: 'Y Tế & Tiêm Phòng', label: '💉 Tiêm Phòng & Vắc Xin' },
-                { id: 'Khám Bệnh & Trị Liệu', label: '🩺 Khám Bệnh, Trị Liệu & Sinh Sản' }
+                { id: 'Khám Bệnh & Trị Liệu', label: '🩺 Khám Bệnh & Trị Liệu' }
               ].map(cat => (
                 <button
                   key={cat.id}
@@ -1842,7 +1794,7 @@ export default function CustomerPortal({
                       <span className="badge" style={{ position: 'absolute', top: 12, left: 12, background: 'rgba(255,255,255,0.94)', backdropFilter: 'blur(4px)', color: '#0f172a', fontWeight: 800, fontSize: '0.75rem', padding: '4px 11px', borderRadius: '20px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
                         {s.category === 'Spa & Grooming' ? '✂️ Spa & Grooming' :
                          s.category === 'Y Tế & Tiêm Phòng' ? '💉 Tiêm Phòng' :
-                         isReproductiveService(s) ? '🩺 Khám & Sinh Sản' : '🩺 Khám Bệnh & Trị Liệu'}
+                         '🩺 Khám Bệnh & Trị Liệu'}
                       </span>
                       <span style={{ position: 'absolute', bottom: 12, right: 12, background: 'rgba(15,23,42,0.82)', color: '#ffffff', fontSize: '0.95rem', fontWeight: 800, padding: '4px 12px', borderRadius: '12px', backdropFilter: 'blur(4px)' }}>
                         {s.price.toLocaleString('vi-VN')} đ
@@ -4711,7 +4663,7 @@ export default function CustomerPortal({
               <BrandLogo size="md" subtitle="SPA • THÚ Y 24/7 • PET SHOP" />
             </a>
             <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: '1.65', marginBottom: '0.85rem' }}>
-              Chăm sóc thú cưng toàn diện — dịch vụ Spa Grooming, Tiêm phòng vắc xin, Khám bệnh &amp; Khoa Sinh Sản 24/7 cùng cửa hàng chính hãng trong một nền tảng thông minh.
+              Chăm sóc thú cưng toàn diện — dịch vụ Spa Grooming, Tiêm phòng vắc xin, Khám bệnh &amp; Trị liệu thú y 24/7 cùng cửa hàng chính hãng trong một nền tảng thông minh.
             </p>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', fontSize: '0.73rem', fontWeight: 800, padding: '4px 10px', borderRadius: '999px' }}>
               <ShieldCheck size={13} /> Chứng nhận 100% Chính Hãng
@@ -4721,7 +4673,6 @@ export default function CustomerPortal({
             <h4 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.85rem' }}>Khám Phá</h4>
             <nav aria-label="Liên kết nhanh cuối trang" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
               <a href="/ve-chung-toi" style={{ cursor: 'pointer', color: '#0f172a', fontWeight: 700, textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); onTabChange('about'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>ℹ️ Về Chúng Tôi &amp; Địa Chỉ</a>
-              <a href="/khoa-sinh-san" style={{ cursor: 'pointer', color: '#ea580c', fontWeight: 700, textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); onTabChange('reproduction'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>🏥 Khoa Sinh Sản (VPet's)</a>
               <a href="/dich-vu-spa" style={{ cursor: 'pointer', color: 'inherit', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); onTabChange('booking'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Dịch Vụ Spa 24/7</a>
               <a href="/cua-hang" style={{ cursor: 'pointer', color: 'inherit', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); onTabChange('shop'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Cửa Hàng Vật Phẩm</a>
               <a href="/thu-cung" style={{ cursor: 'pointer', color: 'inherit', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); onTabChange('pets'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Quản Lý Thú Cưng</a>

@@ -144,12 +144,29 @@ class MonthlySalesRecord(BaseModel):
         return MONTH_CLIMATE_BASE.get(self.month, ("HOT_SUMMER", 30.0, 100.0))[2]
 
 
+class CurrentProductStock(BaseModel):
+    id: str
+    name: str
+    sku: Optional[str] = ""
+    category: Optional[str] = "Thức ăn"
+    currentStock: int = 0
+    minStockLevel: int = 10
+    maxStockLevel: int = 100
+    unitPrice: float = 150000.0
+    costPrice: float = 95000.0
+    leadTimeDays: Optional[int] = 4
+    supplierName: Optional[str] = "Royal Canin Việt Nam"
+
+
 class SeasonalForecastRequest(BaseModel):
     historical_months: List[MonthlySalesRecord]
     target_months_ahead: Optional[int] = 6
+    start_year: Optional[int] = None
+    start_month: Optional[int] = None
     temp_delta_c: Optional[float] = 0.0
     rainfall_pct_change: Optional[float] = 0.0
     promo_boost_pct: Optional[float] = 0.0
+    current_products: Optional[List[CurrentProductStock]] = None
 
 
 class SeasonalForecastResponse(BaseModel):
@@ -188,6 +205,56 @@ class ScenarioSummary(BaseModel):
     rainfall_pct_change: float = 0.0
     promo_boost_pct: float = 0.0
     is_simulated: bool = False
+    start_year: Optional[int] = None
+    start_month: Optional[int] = None
+    target_months_ahead: int = 6
+
+
+class ForecastMonthlyAllocation(BaseModel):
+    year: int
+    month: int
+    label: str
+    season_type: str
+    demand: int
+
+
+class ForecastReplenishmentItem(BaseModel):
+    productId: str
+    productName: str
+    sku: str
+    category: str
+    supplierName: str
+    currentStock: int
+    minStockLevel: int
+    maxStockLevel: int
+    unitPrice: float
+    costPrice: float
+    predictedPeriodDemand: int
+    avgMonthlyDemand: float
+    dailyVelocity: float
+    safetyStock: int
+    demandGap: int
+    suggestedImportQty: int
+    estimatedCost: float
+    seasonAffinity: float
+    seasonLiftPct: float
+    seasonalTag: str
+    priority: str  # HIGH_DEMAND | RESTOCK_NEEDED | SUFFICIENT
+    monthlyBreakdown: List[ForecastMonthlyAllocation] = []
+    reason: str
+
+
+class ForecastReplenishmentSummary(BaseModel):
+    periodLabel: str
+    monthsCount: int
+    dominantSeason: str
+    dominantSeasonLabel: str
+    totalForecastProductUnits: int
+    highDemandCount: int
+    restockNeededCount: int
+    sufficientCount: int
+    totalSuggestedUnits: int
+    totalEstimatedBudget: float
 
 
 class MultiYearSeasonalAnalysis(BaseModel):
@@ -201,6 +268,8 @@ class MultiYearSeasonalAnalysis(BaseModel):
     seasonal_forecasts: List[SeasonalForecastResponse]
     weather_impact_insights: List[str]
     shop_owner_strategic_recommendations: List[str]
+    replenishment_plan: List[ForecastReplenishmentItem] = []
+    replenishment_summary: Optional[ForecastReplenishmentSummary] = None
 
 
 class OrderItemRecord(BaseModel):
@@ -239,20 +308,6 @@ class ProductMonthlySale(BaseModel):
     month: int
     quantity: int
     revenue: float = 0.0
-
-
-class CurrentProductStock(BaseModel):
-    id: str
-    name: str
-    sku: Optional[str] = ""
-    category: Optional[str] = "Thức ăn"
-    currentStock: int = 0
-    minStockLevel: int = 10
-    maxStockLevel: int = 100
-    unitPrice: float = 150000.0
-    costPrice: float = 95000.0
-    leadTimeDays: Optional[int] = 4
-    supplierName: Optional[str] = "Royal Canin Việt Nam"
 
 
 class OrderHistoryForecastRequest(BaseModel):
@@ -523,12 +578,374 @@ def predict_reorder_needs(request: ForecastRequest):
     return proposals
 
 
+SEASON_LABELS_VI = {
+    "HOT_SUMMER": "Mùa Nắng Nóng",
+    "RAINY_SEASON": "Mùa Mưa & Độ Ẩm Cao",
+    "HOLIDAY_TET": "Mùa Cao Điểm Lễ Tết",
+    "SPRING": "Mùa Xuân Chuyển Mùa",
+}
+
+
+def _product_season_affinity(
+    product: CurrentProductStock,
+    season_type: str,
+    temp_delta: float = 0.0,
+    rain_pct: float = 0.0,
+    promo_pct: float = 0.0,
+):
+    """
+    Tính hệ số phù hợp mùa vụ & kịch bản What-if cho từng sản phẩm (100% tất định).
+    Trả về (affinity_multiplier, seasonal_tag).
+    """
+    cat = (product.category or "").lower()
+    name = (product.name or "").lower()
+    name_main = name.split("+")[0].strip()
+    sku = (product.sku or "").lower()
+    text = f"{cat} {name_main} {sku}"
+
+    is_litter = "cát" in cat or any(k in text for k in ("tofu", "bentonite", "silica", "cát ", "thảm hứng cát", "khay vệ sinh"))
+    is_antifungal_med = any(
+        k in text
+        for k in (
+            "nấm", "ve rận", "bọ chét", "frontline", "nexgard", "bravecto",
+            "advocate", "revolution", "fungikur", "dermacare", "povidine",
+            "dexoryl", "epi-otic", "nano bạc", "kháng nấm", "viêm da",
+        )
+    )
+    is_rain_hygiene = any(k in text for k in ("davis", "kháng khuẩn", "khử mùi", "tắm khô", "khăn", "áo mưa", "bọt rửa chân", "tã lót"))
+    is_cooling_wet = (not is_litter) and any(
+        k in text
+        for k in (
+            "đệm gel", "làm mát", "máy lọc nước", "petkit", "bình nước",
+            "pate", "súp thưởng", "sữa nước", "whiskas", "monge", "nekko",
+            "sheba", "ciao", "snappy", "king's pet",
+        )
+    )
+    is_grooming_spa = "mỹ phẩm" in cat or any(
+        k in text for k in ("sữa tắm", "dầu xả", "lược", "gỡ rối", "furminator", "sos", "tropiclean", "forcans", "budle", "joyce", "nước hoa")
+    )
+    is_dry_food = (not is_litter) and (
+        ("thức ăn" in cat and not is_cooling_wet)
+        or any(
+            k in text
+            for k in ("royal canin", "orijen", "acana", "taste of the wild", "anf", "smartheart", "me-o", "ganador", "natural core", "catseye", "hill's", "zenith", "hạt ")
+        )
+    )
+    is_treats = "bánh thưởng" in cat or any(
+        k in text for k in ("bánh thưởng", "bánh quy", "xương gặm", "jerky", "xúc xích", "sấy", "greenies", "temptations", "jerhigh", "orgo", "whimzees", "bowwow", "goodies")
+    )
+    is_travel_acc = any(
+        k in text for k in ("balo", "lồng vận chuyển", "túi xách", "máy cho ăn", "áo hoodie", "vòng cổ", "dây dắt", "yếm", "nệm", "giường", "nhà cây")
+    )
+    is_nutrition_deworm = "dinh dưỡng" in cat or any(
+        k in text for k in ("vitamin", "canxi", "gel", "dầu cá", "men tiêu hóa", "men vi sinh", "sữa bột", "biotin", "omega", "tẩy giun", "xổ giun", "drontal", "sanpet", "oresol", "hepa", "taurine")
+    )
+
+    affinity = 1.0
+    tag = "📦 Nhu cầu ổn định theo đà tăng trưởng"
+
+    if season_type == "RAINY_SEASON":
+        if is_litter:
+            affinity = 1.62
+            tag = "🌧️ Chủ lực Mùa Mưa — Cát khử mùi & chống ẩm"
+        elif is_antifungal_med:
+            affinity = 1.54
+            tag = "🌧️ Cao điểm Mùa Mưa — Phòng nấm da & ve rận"
+        elif is_rain_hygiene:
+            affinity = 1.40
+            tag = "🌧️ Tăng mạnh Mùa Mưa — Vệ sinh & kháng khuẩn"
+        elif is_dry_food or is_nutrition_deworm:
+            affinity = 1.05
+            tag = "🌧️ Nhu cầu thiết yếu duy trì ổn định"
+        else:
+            affinity = 0.84
+            tag = "📦 Nhóm phụ trợ Mùa Mưa"
+    elif season_type == "HOT_SUMMER":
+        if is_cooling_wet:
+            affinity = 1.60
+            tag = "☀️ Chủ lực Nắng Nóng — Giải nhiệt & cấp ẩm"
+        elif is_grooming_spa:
+            affinity = 1.52
+            tag = "☀️ Cao điểm Nắng Nóng — Tắm mát & dưỡng lông"
+        elif is_antifungal_med:
+            affinity = 1.36
+            tag = "☀️ Phòng ve rận & ký sinh mùa hè"
+        elif is_litter:
+            affinity = 1.12
+            tag = "☀️ Khử mùi tốt trong thời tiết nóng"
+        else:
+            affinity = 0.86
+            tag = "📦 Nhóm bổ sung Mùa Nắng Nóng"
+    elif season_type == "HOLIDAY_TET":
+        if is_dry_food:
+            affinity = 1.62
+            tag = "🧧 Chủ lực Lễ Tết — Thức ăn hạt dự trữ"
+        elif is_treats:
+            affinity = 1.54
+            tag = "🧧 Cao điểm Lễ Tết — Bánh thưởng & quà thú cưng"
+        elif is_travel_acc:
+            affinity = 1.46
+            tag = "🧧 Cao điểm Lễ Tết — Vận chuyển & phụ kiện du lịch"
+        elif is_grooming_spa:
+            affinity = 1.30
+            tag = "🧧 Làm đẹp & dưỡng lông đón Tết"
+        else:
+            affinity = 0.90
+            tag = "📦 Nhóm thiết yếu dịp Lễ Tết"
+    else:  # SPRING
+        if is_nutrition_deworm:
+            affinity = 1.55
+            tag = "🌱 Chủ lực Đầu Xuân — Tăng đề kháng & tẩy giun"
+        elif is_grooming_spa:
+            affinity = 1.34
+            tag = "🌱 Mùa thay lông & chăm sóc da lông"
+        elif is_dry_food or is_treats:
+            affinity = 1.18
+            tag = "🌱 Phục hồi sức mua sau Tết"
+        else:
+            affinity = 0.88
+            tag = "📦 Nhóm duy trì tồn kho Đầu Xuân"
+
+    # Hiệu chỉnh nhạy cảm theo thanh trượt What-if
+    if temp_delta > 0 and (is_cooling_wet or is_grooming_spa or is_antifungal_med):
+        affinity *= 1.0 + min(0.35, temp_delta * 0.045)
+        if temp_delta >= 2.0 and not tag.startswith("☀️"):
+            tag = f"🔥 Tăng vọt do kịch bản +{temp_delta:.1f}°C (giải nhiệt/tắm mát)"
+    elif temp_delta < 0 and (is_travel_acc or is_dry_food or is_nutrition_deworm):
+        affinity *= 1.0 + min(0.20, abs(temp_delta) * 0.03)
+
+    if rain_pct > 0 and (is_litter or is_antifungal_med or is_rain_hygiene):
+        affinity *= 1.0 + min(0.38, rain_pct * 0.0045)
+        if rain_pct >= 20 and not tag.startswith("🌧️"):
+            tag = f"🌧️ Tăng vọt do kịch bản Mưa +{int(rain_pct)}% (cát/nấm da)"
+
+    if promo_pct > 0 and (is_dry_food or is_treats or is_travel_acc or is_cooling_wet):
+        affinity *= 1.0 + min(0.22, promo_pct * 0.003)
+
+    return round(max(0.55, min(2.4, affinity)), 3), tag
+
+
+def _base_product_turnover(product: CurrentProductStock) -> float:
+    """Trọng số sức bán tự nhiên của từng SKU (hàng tiêu dùng quay vòng nhanh hơn phụ kiện bền)."""
+    cat = (product.category or "").lower()
+    name = (product.name or "").lower()
+    if any(k in name for k in ("test ", "mẫu thử", "demo")):
+        return 0.25
+
+    if "thức ăn" in cat:
+        base = 1.55
+    elif "bánh thưởng" in cat:
+        base = 1.40
+    elif "cát" in cat:
+        base = 1.45
+    elif "mỹ phẩm" in cat:
+        base = 1.15
+    elif "y tế" in cat:
+        base = 1.10
+    elif "dinh dưỡng" in cat:
+        base = 1.05
+    else:
+        base = 0.85
+
+    # Hàng tiêu dùng giá phổ thông quay vòng đơn vị nhanh hơn thiết bị đắt tiền
+    price = float(product.unitPrice or 150000.0)
+    if price <= 100000:
+        price_factor = 1.35
+    elif price <= 250000:
+        price_factor = 1.15
+    elif price <= 500000:
+        price_factor = 0.95
+    else:
+        price_factor = 0.72
+
+    min_lvl = max(5, min(40, int(product.minStockLevel or 10)))
+    min_factor = 0.85 + (min_lvl / 40.0) * 0.45
+    return base * price_factor * min_factor
+
+
+def _build_forecast_replenishment_plan(
+    forecasts: List[SeasonalForecastResponse],
+    products: List[CurrentProductStock],
+    temp_delta: float,
+    rain_pct: float,
+    promo_pct: float,
+):
+    """
+    Lập Kế Hoạch Nhập Hàng trực tiếp từ kết quả Dự Báo Chi Tiết (`forecasts`):
+    - Phân bổ chính xác tổng sản lượng dự báo từng tháng (`predicted_product_demand`) theo đặc trưng mùa vụ & kịch bản What-if.
+    - Ưu tiên các mặt hàng chủ lực của kỳ dự báo có nhu cầu vượt tồn kho hiện có (không chỉ lọc hàng sắp hết hiện tại).
+    """
+    if not forecasts or not products:
+        return [], None
+
+    months_count = len(forecasts)
+    first_f = forecasts[0]
+    last_f = forecasts[-1]
+    period_label = (
+        f"T{first_f.month}/{first_f.year}"
+        if months_count == 1
+        else f"T{first_f.month}/{first_f.year} – T{last_f.month}/{last_f.year}"
+    )
+
+    season_counts: Dict[str, int] = defaultdict(int)
+    for f in forecasts:
+        season_counts[f.season_type] += 1
+    dominant_season = max(season_counts.items(), key=lambda kv: kv[1])[0]
+    dominant_season_label = SEASON_LABELS_VI.get(dominant_season, dominant_season)
+
+    # Precompute base turnover & per-month weights for every product
+    base_weights = [_base_product_turnover(p) for p in products]
+    per_product_months: List[List[ForecastMonthlyAllocation]] = [[] for _ in products]
+    per_product_affinities: List[List[float]] = [[] for _ in products]
+    per_product_tags: List[List[str]] = [[] for _ in products]
+
+    for f in forecasts:
+        month_weights = []
+        for idx, p in enumerate(products):
+            aff, tag = _product_season_affinity(p, f.season_type, temp_delta, rain_pct, promo_pct)
+            per_product_affinities[idx].append(aff)
+            per_product_tags[idx].append(tag)
+            month_weights.append(base_weights[idx] * aff)
+
+        total_w = sum(month_weights) or 1.0
+        for idx, w in enumerate(month_weights):
+            alloc = max(1, int(round(f.predicted_product_demand * (w / total_w))))
+            per_product_months[idx].append(
+                ForecastMonthlyAllocation(
+                    year=f.year,
+                    month=f.month,
+                    label=f"T{f.month}/{f.year}",
+                    season_type=f.season_type,
+                    demand=alloc,
+                )
+            )
+
+    sim_desc_parts = []
+    if abs(temp_delta) > 1e-6:
+        sim_desc_parts.append(f"Nhiệt độ {temp_delta:+.1f}°C")
+    if abs(rain_pct) > 1e-6:
+        sim_desc_parts.append(f"Mưa {rain_pct:+.0f}%")
+    if abs(promo_pct) > 1e-6:
+        sim_desc_parts.append(f"KM {promo_pct:+.0f}%")
+    sim_suffix = f" ({', '.join(sim_desc_parts)})" if sim_desc_parts else ""
+
+    plan_items: List[ForecastReplenishmentItem] = []
+    for idx, p in enumerate(products):
+        monthly_allocs = per_product_months[idx]
+        period_demand = sum(m.demand for m in monthly_allocs)
+        avg_monthly = round(period_demand / max(1, months_count), 1)
+        daily_vel = round(avg_monthly / 30.0, 2)
+
+        # Độ lệch chuẩn nhu cầu giữa các tháng trong kỳ để tính Safety Stock (Z = 1.65)
+        month_vals = [m.demand for m in monthly_allocs]
+        mean_m = sum(month_vals) / max(1, len(month_vals))
+        std_m = math.sqrt(sum((v - mean_m) ** 2 for v in month_vals) / max(1, len(month_vals)))
+        daily_std = max(0.25, std_m / 30.0 if std_m > 0 else daily_vel * 0.25)
+        lead_time = max(1, int(p.leadTimeDays or 4))
+        safety_stock = max(3, math.ceil(1.65 * daily_std * math.sqrt(lead_time)))
+
+        current_stock = max(0, int(p.currentStock or 0))
+        demand_gap = int(math.ceil(period_demand + safety_stock - current_stock))
+        suggested_qty = max(0, demand_gap)
+
+        avg_affinity = round(sum(per_product_affinities[idx]) / max(1, len(per_product_affinities[idx])), 2)
+        season_lift_pct = round((avg_affinity - 1.0) * 100.0, 1)
+
+        # Chọn tag nổi bật nhất trong kỳ (ưu tiên tháng thuộc mùa chủ đạo nếu có affinity cao)
+        dom_indices = [k for k, f_item in enumerate(forecasts) if f_item.season_type == dominant_season]
+        max_aff = max(per_product_affinities[idx])
+        dom_strong = [k for k in dom_indices if per_product_affinities[idx][k] >= max(1.25, max_aff - 0.15)]
+        if dom_strong:
+            best_m_idx = max(dom_strong, key=lambda k: per_product_affinities[idx][k])
+        else:
+            best_m_idx = max(range(len(per_product_affinities[idx])), key=lambda k: per_product_affinities[idx][k])
+        seasonal_tag = per_product_tags[idx][best_m_idx]
+
+        if suggested_qty > 0 and avg_affinity >= 1.25:
+            priority = "HIGH_DEMAND"
+        elif suggested_qty > 0:
+            priority = "RESTOCK_NEEDED"
+        else:
+            priority = "SUFFICIENT"
+
+        unit_price = float(p.unitPrice or 150000.0)
+        cost_price = float(p.costPrice) if (p.costPrice and p.costPrice > 0) else round(unit_price * 0.65, 0)
+        est_cost = round(suggested_qty * cost_price, 0)
+
+        reason = (
+            f"Dự báo AI kỳ {period_label}{sim_suffix} [{dominant_season_label}]: "
+            f"ước tính tiêu thụ {period_demand} sp (~{avg_monthly:.0f} sp/tháng, hệ số mùa vụ {season_lift_pct:+.0f}%). "
+            f"Tồn hiện có {current_stock} sp + an toàn {safety_stock} sp "
+            + (f"→ đề xuất nhập +{suggested_qty} sp để đáp ứng trọn kỳ." if suggested_qty > 0 else "→ đã đủ đáp ứng nhu cầu kỳ này.")
+        )
+
+        plan_items.append(
+            ForecastReplenishmentItem(
+                productId=p.id,
+                productName=p.name,
+                sku=p.sku or p.id.upper(),
+                category=p.category or "Thức ăn",
+                supplierName=p.supplierName or "Royal Canin Việt Nam",
+                currentStock=current_stock,
+                minStockLevel=int(p.minStockLevel or 10),
+                maxStockLevel=int(p.maxStockLevel or 100),
+                unitPrice=unit_price,
+                costPrice=cost_price,
+                predictedPeriodDemand=period_demand,
+                avgMonthlyDemand=avg_monthly,
+                dailyVelocity=daily_vel,
+                safetyStock=safety_stock,
+                demandGap=demand_gap,
+                suggestedImportQty=suggested_qty,
+                estimatedCost=est_cost,
+                seasonAffinity=avg_affinity,
+                seasonLiftPct=season_lift_pct,
+                seasonalTag=seasonal_tag,
+                priority=priority,
+                monthlyBreakdown=monthly_allocs,
+                reason=reason,
+            )
+        )
+
+    # Sắp xếp theo độ phù hợp mùa vụ & sản lượng dự báo cần nhập của KỲ DỰ BÁO (không phải sắp xếp theo tồn = 0)
+    priority_rank = {"HIGH_DEMAND": 0, "RESTOCK_NEEDED": 1, "SUFFICIENT": 2}
+    plan_items.sort(
+        key=lambda x: (
+            priority_rank.get(x.priority, 3),
+            -x.seasonAffinity,
+            -x.predictedPeriodDemand,
+            -x.suggestedImportQty,
+        )
+    )
+
+    high_count = sum(1 for x in plan_items if x.priority == "HIGH_DEMAND")
+    restock_count = sum(1 for x in plan_items if x.priority == "RESTOCK_NEEDED")
+    sufficient_count = sum(1 for x in plan_items if x.priority == "SUFFICIENT")
+    total_units = sum(x.suggestedImportQty for x in plan_items if x.suggestedImportQty > 0)
+    total_budget = round(sum(x.estimatedCost for x in plan_items if x.suggestedImportQty > 0), 0)
+    total_forecast_units = sum(f.predicted_product_demand for f in forecasts)
+
+    summary = ForecastReplenishmentSummary(
+        periodLabel=period_label,
+        monthsCount=months_count,
+        dominantSeason=dominant_season,
+        dominantSeasonLabel=dominant_season_label,
+        totalForecastProductUnits=total_forecast_units,
+        highDemandCount=high_count,
+        restockNeededCount=restock_count,
+        sufficientCount=sufficient_count,
+        totalSuggestedUnits=total_units,
+        totalEstimatedBudget=total_budget,
+    )
+    return plan_items, summary
+
+
 @app.post("/api/forecast/multi-year-seasonal", response_model=MultiYearSeasonalAnalysis)
 def analyze_multi_year_seasonal(request: SeasonalForecastRequest):
     """
     Huấn luyện mô hình Hybrid Machine Learning (Ridge Trend + Fourier Seasonality + RandomForest Residual)
-    kèm Backtesting tự động (MAPE, R², RMSE, MAE), Feature Importance, khoảng tin cậy 95%
-    và mô phỏng kịch bản thời tiết / khuyến mãi (What-if Simulator).
+    kèm Backtesting tự động (MAPE, R², RMSE, MAE), Feature Importance, khoảng tin cậy 95%,
+    chọn mốc thời gian dự báo linh hoạt, mô phỏng What-if và lập kế hoạch nhập hàng trực tiếp từ Dự Báo Chi Tiết.
     """
     records = sorted(request.historical_months, key=lambda r: (r.year, r.month))
     total_months = len(records)
@@ -542,7 +959,15 @@ def analyze_multi_year_seasonal(request: SeasonalForecastRequest):
     temp_delta = float(request.temp_delta_c or 0.0)
     rain_pct = float(request.rainfall_pct_change or 0.0)
     promo_pct = float(request.promo_boost_pct or 0.0)
-    is_simulated = any(abs(v) > 1e-6 for v in (temp_delta, rain_pct, promo_pct))
+
+    last_record = records[-1]
+    default_start_m = (last_record.month % 12) + 1
+    default_start_y = last_record.year + (1 if last_record.month == 12 else 0)
+
+    start_y = max(2022, min(2035, int(request.start_year))) if request.start_year else default_start_y
+    start_m = max(1, min(12, int(request.start_month))) if request.start_month else default_start_m
+    is_custom_window = (start_y != default_start_y) or (start_m != default_start_m) or (horizon != 6)
+    is_simulated = any(abs(v) > 1e-6 for v in (temp_delta, rain_pct, promo_pct)) or is_custom_window
 
     # 1. Tính tốc độ tăng trưởng kép hàng năm (CAGR) theo doanh thu trung bình/tháng mỗi năm
     years = sorted(list(set(r.year for r in records)))
@@ -634,16 +1059,15 @@ def analyze_multi_year_seasonal(request: SeasonalForecastRequest):
         ]
         model_used_name = "Seasonal Trend Decomposition (Fallback)"
 
-    # 4. Dự báo các tháng tiếp theo + Khoảng tin cậy 95% + Kịch bản What-if
-    last_record = records[-1]
-    curr_y = last_record.year
-    curr_m = last_record.month
+    # 4. Dự báo từ mốc thời gian đã chọn (start_y/start_m) cho `horizon` tháng + Khoảng tin cậy 95% + Kịch bản What-if
     forecasts: List[SeasonalForecastResponse] = []
 
-    for step in range(1, horizon + 1):
-        next_m = (curr_m + step - 1) % 12 + 1
-        next_y = curr_y + ((curr_m + step - 1) // 12)
+    for offset in range(horizon):
+        total_m_index = (start_m - 1) + offset
+        next_m = (total_m_index % 12) + 1
+        next_y = start_y + (total_m_index // 12)
         next_t = (next_y - min_year) * 12 + (next_m - 1)
+        horizon_distance = max(1, (next_y - last_record.year) * 12 + (next_m - last_record.month))
 
         season_type, base_temp, base_rain = MONTH_CLIMATE_BASE.get(next_m, ("HOT_SUMMER", 32.0, 140.0))
         adj_temp = round(base_temp + temp_delta, 1)
@@ -657,7 +1081,7 @@ def analyze_multi_year_seasonal(request: SeasonalForecastRequest):
             raw_spa = float(_predict_hybrid_model(spa_model, np.array(row_lin), np.array(row_wea))[0])
             raw_prod = float(_predict_hybrid_model(prod_model, np.array(row_lin), np.array(row_wea))[0])
         else:
-            raw_rev = last_record.revenue * ((1.0 + cagr) ** (step / 12.0))
+            raw_rev = last_record.revenue * ((1.0 + cagr) ** (horizon_distance / 12.0))
             raw_spa = (raw_rev * 0.42) / 260000.0
             raw_prod = (raw_rev * 0.58) / 145000.0
 
@@ -679,16 +1103,16 @@ def analyze_multi_year_seasonal(request: SeasonalForecastRequest):
         pred_spa_val = max(30, int(round(raw_spa * combined_mult)))
         pred_prod_val = max(50, int(round(raw_prod * combined_mult)))
 
-        # Khoảng tin cậy 95% mở rộng nhẹ theo độ dài chân trời dự báo
-        margin = 1.96 * residual_std * math.sqrt(1.0 + 0.07 * step)
+        # Khoảng tin cậy 95% mở rộng nhẹ theo khoảng cách từ mốc lịch sử cuối cùng
+        margin = 1.96 * residual_std * math.sqrt(1.0 + 0.07 * min(horizon_distance, 24))
         low_rev = round(max(pred_rev * 0.72, pred_rev - margin), -4)
         high_rev = round(pred_rev + margin, -4)
-        step_conf = round(max(0.78, min(0.97, (1.0 - mape / 100.0) - 0.008 * (step - 1))), 2)
+        step_conf = round(max(0.75, min(0.97, (1.0 - mape / 100.0) - 0.008 * min(horizon_distance - 1, 18))), 2)
 
         if season_type == "HOT_SUMMER":
             weather_notes = (
                 f"☀️ Mùa Nắng Nóng (~{adj_temp}°C, mưa {int(adj_rain)}mm): Nhu cầu tắm mát, cắt tỉa lông "
-                f"và Pate giải nhiệt tăng cao; ưu tiên tích trữ Sữa tắm SOS & Pate ướt."
+                f"và Pate giải nhiệt tăng cao; ưu tiên tích trữ Sữa tắm SOS, Pate ướt & Đệm làm mát."
             )
         elif season_type == "RAINY_SEASON":
             weather_notes = (
@@ -697,23 +1121,23 @@ def analyze_multi_year_seasonal(request: SeasonalForecastRequest):
             )
         elif season_type == "SPRING":
             weather_notes = (
-                f"🌱 Chuyển mùa Đầu Xuân (~{adj_temp}°C): Nhu cầu ổn định sau Tết, phù hợp nhập gom hàng "
-                f"và chuẩn bị tồn kho đón cao điểm Nắng Nóng từ tháng 4."
+                f"🌱 Chuyển mùa Đầu Xuân (~{adj_temp}°C): Nhu cầu ổn định sau Tết, phù hợp nhập bổ sung "
+                f"dinh dưỡng tăng đề kháng, tẩy giun & chuẩn bị hàng đón cao điểm Nắng Nóng từ tháng 4."
             )
         else:
             weather_notes = (
-                f"🧧 Cao điểm Lễ Tết (~{adj_temp}°C): Nhu cầu lưu trú khách sạn thú cưng, làm đẹp đón Tết "
-                f"và thức ăn hạt dự trữ tăng mạnh; nên chốt đơn nhập trước 20–30 ngày."
+                f"🧧 Cao điểm Lễ Tết (~{adj_temp}°C): Nhu cầu làm đẹp đón Tết, thức ăn hạt dự trữ, "
+                f"bánh thưởng & phụ kiện vận chuyển tăng mạnh; nên chốt đơn nhập trước 20–30 ngày."
             )
 
-        if is_simulated:
-            sim_tags = []
-            if abs(temp_delta) > 1e-6:
-                sim_tags.append(f"Nhiệt độ {temp_delta:+.1f}°C")
-            if abs(rain_pct) > 1e-6:
-                sim_tags.append(f"Mưa {rain_pct:+.0f}%")
-            if abs(promo_pct) > 1e-6:
-                sim_tags.append(f"Khuyến mãi {promo_pct:+.0f}%")
+        sim_tags = []
+        if abs(temp_delta) > 1e-6:
+            sim_tags.append(f"Nhiệt độ {temp_delta:+.1f}°C")
+        if abs(rain_pct) > 1e-6:
+            sim_tags.append(f"Mưa {rain_pct:+.0f}%")
+        if abs(promo_pct) > 1e-6:
+            sim_tags.append(f"Khuyến mãi {promo_pct:+.0f}%")
+        if sim_tags:
             weather_notes += f" [Mô phỏng: {', '.join(sim_tags)}]"
 
         forecasts.append(
@@ -733,6 +1157,15 @@ def analyze_multi_year_seasonal(request: SeasonalForecastRequest):
             )
         )
 
+    # 4B. Lập Kế Hoạch Nhập Hàng AI trực tiếp từ kết quả Dự Báo Chi Tiết ở trên
+    replenishment_plan, replenishment_summary = _build_forecast_replenishment_plan(
+        forecasts=forecasts,
+        products=request.current_products or [],
+        temp_delta=temp_delta,
+        rain_pct=rain_pct,
+        promo_pct=promo_pct,
+    )
+
     # 5. Tự tính toán Insight thực tế theo mùa từ chính dữ liệu đầu vào (không hard-code %)
     season_ratios: Dict[str, List[float]] = defaultdict(list)
     for r in records:
@@ -748,30 +1181,41 @@ def analyze_multi_year_seasonal(request: SeasonalForecastRequest):
         return f"{pct:+.1f}%"
 
     peak_forecast = max(forecasts, key=lambda f: f.predicted_revenue)
-    total_6m_rev = sum(f.predicted_revenue for f in forecasts)
+    total_horizon_rev = sum(f.predicted_revenue for f in forecasts)
+    period_range_label = (
+        f"T{forecasts[0].month}/{forecasts[0].year}"
+        if len(forecasts) == 1
+        else f"T{forecasts[0].month}/{forecasts[0].year} – T{forecasts[-1].month}/{forecasts[-1].year}"
+    )
 
     weather_insights = [
         f"🤖 [Backtest {holdout} tháng gần nhất]: Sai số trung bình MAPE = {mape:.1f}%, hệ số xác định R² = {r2_display:.2f} trên {total_months} tháng dữ liệu ({years[0]}–{years[-1]}).",
         f"☀️ Mùa Nắng Nóng (T4–T8): Doanh thu chênh lệch {_lift_str('HOT_SUMMER')} so với trung bình năm nhờ dịch vụ Spa & thức ăn ướt.",
         f"🌧️ Mùa Mưa (T9–T11): Biến động {_lift_str('RAINY_SEASON')} so với bình quân năm, nhưng nhóm Cát Tofu & Y tế (nấm da, ve rận) tăng tỷ trọng mạnh.",
-        f"🧧 Mùa Lễ Tết (T12–T2): Cao điểm nhất năm ({_lift_str('HOLIDAY_TET')} so với trung bình năm); dự báo đạt đỉnh vào Tháng {peak_forecast.month}/{peak_forecast.year} ({peak_forecast.predicted_revenue:,.0f} đ).",
+        f"🧧 Mùa Lễ Tết (T12–T2): Cao điểm nhất năm ({_lift_str('HOLIDAY_TET')} so với trung bình năm); trong kỳ dự báo {period_range_label}, đỉnh rơi vào Tháng {peak_forecast.month}/{peak_forecast.year} ({peak_forecast.predicted_revenue:,.0f} đ).",
     ]
 
     owner_advice = [
-        f"📌 [Kế hoạch Doanh thu {horizon} tháng tới]: Tổng doanh thu dự kiến đạt {total_6m_rev:,.0f} đ (tăng trưởng kép ~{cagr * 100:.1f}%/năm). Đỉnh nhu cầu rơi vào Tháng {peak_forecast.month}/{peak_forecast.year} ({peak_forecast.predicted_product_demand:,} sản phẩm & {peak_forecast.predicted_spa_demand:,} ca Spa).",
+        f"📌 [Kế hoạch Doanh thu kỳ {period_range_label} ({horizon} tháng)]: Tổng doanh thu dự kiến đạt {total_horizon_rev:,.0f} đ (tăng trưởng kép ~{cagr * 100:.1f}%/năm). Đỉnh nhu cầu rơi vào Tháng {peak_forecast.month}/{peak_forecast.year} ({peak_forecast.predicted_product_demand:,} sản phẩm & {peak_forecast.predicted_spa_demand:,} ca Spa).",
         f"📌 [Tối ưu Vốn & Lead-time]: Với sai số mô hình ±{mape:.1f}%, nên duy trì tồn kho an toàn (Safety Stock) tương ứng hệ số Z=1.65 (độ phủ 95%) và đặt hàng trước cao điểm 14–20 ngày.",
-        "📌 [Chiến lược Danh mục Theo Mùa]: Trước mùa mưa ưu tiên tăng tồn Cát đậu nành Tofu & thuốc Frontline Plus; trước Tết tăng 40–60% tồn kho Hạt Royal Canin & Chuồng nệm lưu trú.",
+        "📌 [Chiến lược Danh mục Theo Mùa]: Trước mùa mưa ưu tiên tăng tồn Cát đậu nành Tofu & thuốc Frontline Plus; trước mùa hè tăng Sữa tắm SOS & Pate ướt; trước Tết tăng 40–60% tồn kho Hạt Royal Canin & Bánh thưởng.",
     ]
+
+    if replenishment_summary is not None:
+        owner_advice.insert(
+            0,
+            f"📦 [Kế hoạch nhập hàng kỳ {replenishment_summary.periodLabel} — {replenishment_summary.dominantSeasonLabel}]: AI dự báo tổng cầu {replenishment_summary.totalForecastProductUnits:,} sản phẩm, xác định {replenishment_summary.highDemandCount} mặt hàng trọng tâm mùa vụ và {replenishment_summary.restockNeededCount} mặt hàng cần nhập bổ sung (tổng nhập {replenishment_summary.totalSuggestedUnits:,} sp • ngân sách dự trù {replenishment_summary.totalEstimatedBudget:,.0f} đ).",
+        )
 
     if is_simulated:
         owner_advice.insert(
             0,
-            f"🧪 [Kịch bản What-if đang bật]: Nhiệt độ {temp_delta:+.1f}°C, Lượng mưa {rain_pct:+.0f}%, Khuyến mãi {promo_pct:+.0f}% — các con số dự báo bên dưới đã cập nhật tức thì theo kịch bản này.",
+            f"🧪 [Kịch bản What-if đang bật — Mốc {period_range_label}]: Nhiệt độ {temp_delta:+.1f}°C, Lượng mưa {rain_pct:+.0f}%, Khuyến mãi {promo_pct:+.0f}% — toàn bộ Dự Báo Chi Tiết và Kế Hoạch Nhập Hàng bên dưới đã đồng bộ theo kịch bản này.",
         )
 
     return MultiYearSeasonalAnalysis(
         summary=(
-            f"Mô hình {model_used_name} huấn luyện trên {total_months} tháng ({years[0]}–{years[-1]}). "
+            f"Mô hình {model_used_name} huấn luyện trên {total_months} tháng ({years[0]}–{years[-1]}), dự báo kỳ {period_range_label} ({horizon} tháng). "
             f"Tăng trưởng kép CAGR đạt {cagr * 100:.1f}%/năm • Sai số Backtest MAPE = {mape:.1f}% (R² = {r2_display:.2f})."
         ),
         ml_model_used=model_used_name,
@@ -791,10 +1235,15 @@ def analyze_multi_year_seasonal(request: SeasonalForecastRequest):
             rainfall_pct_change=rain_pct,
             promo_boost_pct=promo_pct,
             is_simulated=is_simulated,
+            start_year=start_y,
+            start_month=start_m,
+            target_months_ahead=horizon,
         ),
         seasonal_forecasts=forecasts,
         weather_impact_insights=weather_insights,
         shop_owner_strategic_recommendations=owner_advice,
+        replenishment_plan=replenishment_plan,
+        replenishment_summary=replenishment_summary,
     )
 
 

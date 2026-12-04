@@ -1600,7 +1600,7 @@ export default function CareStaffDashboard({
                   <select className="form-control" value={serviceForm.category} onChange={e => setServiceForm({ ...serviceForm, category: e.target.value })}>
                     <option value="Spa & Grooming">Spa & Grooming</option>
                     <option value="Y Tế & Tiêm Phòng">Y Tế & Tiêm Phòng</option>
-                    <option value="Khám Bệnh & Trị Liệu">Khám Bệnh & Trị Liệu (gồm Sinh Sản)</option>
+                    <option value="Khám Bệnh & Trị Liệu">Khám Bệnh & Trị Liệu</option>
                   </select>
                 </div>
                 <div className="form-group">
@@ -1637,7 +1637,6 @@ export default function CareStaffDashboard({
                     <option value="Chỉ dành cho Chó (mọi giống & cân nặng)">Chỉ dành cho Chó</option>
                     <option value="Chỉ dành cho Mèo (mọi giống & độ tuổi)">Chỉ dành cho Mèo</option>
                     <option value="Chó / Mèo con từ 2 – 12 tháng tuổi">Chó / Mèo con (2–12 tháng)</option>
-                    <option value="Chó / Mèo sinh sản & hậu phẫu">Chó / Mèo sinh sản</option>
                   </select>
                 </div>
                 <div className="form-group">
@@ -1737,7 +1736,7 @@ export default function CareStaffDashboard({
                     <option value="Tất cả dịch vụ & đơn hàng">Tất cả dịch vụ & đơn hàng</option>
                     <option value="Spa & Grooming">Spa & Grooming</option>
                     <option value="Y Tế & Tiêm Phòng">Y Tế & Tiêm Phòng</option>
-                    <option value="Khám Bệnh & Trị Liệu">Khám Bệnh, Trị Liệu & Sinh Sản</option>
+                    <option value="Khám Bệnh & Trị Liệu">Khám Bệnh & Trị Liệu</option>
                     <option value="Vật phẩm & Thức ăn">Vật phẩm & Thức ăn</option>
                   </select>
                 </div>

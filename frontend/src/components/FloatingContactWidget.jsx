@@ -603,10 +603,9 @@ export default function FloatingContactWidget({ onOpenBooking }) {
                           onChange={(e) => setCallbackForm({ ...callbackForm, topic: e.target.value })}
                           style={{ padding: '0.65rem 0.85rem', cursor: 'pointer' }}
                         >
-                          <option value="Khoa Sinh Sản - Hộ Sinh & Triệt Sản">🏥 Khoa Sinh Sản - Hộ Sinh & Triệt Sản Minilap</option>
                           <option value="Tư vấn dịch vụ Spa & Grooming">✂️ Spa & Cắt Tỉa Lông Chuyên Nghiệp</option>
-                          <option value="Khám Thú Y & Tiêm Phòng Vắc Xin">💉 Khám Bệnh & Tiêm Phòng Vắc Xin</option>
-                          <option value="Khách Sạn Thú Cưng & Lưu Trú VIP">🏨 Khách Sạn & Trông Giữ Thú Cưng</option>
+                          <option value="Khám Thú Y & Tiêm Phòng Vắc Xin">💉 Tiêm Phòng Vắc Xin & Microchip</option>
+                          <option value="Khám Bệnh Tổng Quát & Trị Liệu Da Lông">🩺 Khám Bệnh Tổng Quát & Trị Liệu</option>
                           <option value="Mua Sắm Thức Ăn & Phụ Kiện">🛍️ Mua Sắm Thức Ăn & Phụ Kiện</option>
                         </select>
                       </div>
@@ -618,7 +617,7 @@ export default function FloatingContactWidget({ onOpenBooking }) {
                         <textarea
                           className="form-control"
                           rows={2}
-                          placeholder="VD: Bé chó Poodle mang thai ngày 55, cần tư vấn mổ đẻ..."
+                          placeholder="VD: Bé chó Poodle cần đặt lịch cắt tỉa tạo kiểu Teddy hoặc khám tổng quát..."
                           value={callbackForm.note}
                           onChange={(e) => setCallbackForm({ ...callbackForm, note: e.target.value })}
                           style={{ padding: '0.65rem 0.85rem', resize: 'vertical' }}

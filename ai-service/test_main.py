@@ -165,3 +165,113 @@ def test_order_history_predict_empty_returns_400():
         json={"order_history": [], "target_months_ahead": 3},
     )
     assert res.status_code == 400
+
+
+def test_multi_year_seasonal_custom_start_date_and_replenishment_plan():
+    demo_records = [
+        {
+            "year": 2022 + (i // 12),
+            "month": (i % 12) + 1,
+            "revenue": 60000000 + i * 2800000 + (18000000 if (i % 12 + 1) in (6, 7, 12, 1) else 0),
+            "products_sold": 300 + i * 12,
+        }
+        for i in range(48)
+    ]
+    sample_products = [
+        {
+            "id": "p-litter",
+            "name": "Cát Đậu Nành Mèo Tofu Khử Mùi 6L",
+            "sku": "CAT-TOFU-6L",
+            "category": "Cát vệ sinh",
+            "currentStock": 35,
+            "minStockLevel": 15,
+            "maxStockLevel": 120,
+            "unitPrice": 120000,
+            "costPrice": 78000,
+        },
+        {
+            "id": "p-summer",
+            "name": "Pate Mèo Whiskas Cá Biển Giải Nhiệt (85g)",
+            "sku": "PATE-WHIS-85G",
+            "category": "Thức ăn",
+            "currentStock": 35,
+            "minStockLevel": 15,
+            "maxStockLevel": 120,
+            "unitPrice": 22000,
+            "costPrice": 14000,
+        },
+        {
+            "id": "p-tet",
+            "name": "Hạt Royal Canin Mini Adult 2kg",
+            "sku": "RC-MINI-2KG",
+            "category": "Thức ăn",
+            "currentStock": 35,
+            "minStockLevel": 15,
+            "maxStockLevel": 120,
+            "unitPrice": 320000,
+            "costPrice": 210000,
+        },
+    ]
+
+    # 1. Chọn mốc Mùa Mưa T9/2026 (3 tháng) + mưa tăng +45% -> Cát Tofu phải lên Top 1
+    res_rain = client.post(
+        "/api/forecast/multi-year-seasonal",
+        json={
+            "historical_months": demo_records,
+            "start_year": 2026,
+            "start_month": 9,
+            "target_months_ahead": 3,
+            "rainfall_pct_change": 45.0,
+            "current_products": sample_products,
+        },
+    )
+    assert res_rain.status_code == 200
+    d_rain = res_rain.json()
+    assert [(f["year"], f["month"]) for f in d_rain["seasonal_forecasts"]] == [(2026, 9), (2026, 10), (2026, 11)]
+    assert d_rain["scenario_applied"]["start_year"] == 2026
+    assert d_rain["scenario_applied"]["start_month"] == 9
+    assert d_rain["replenishment_summary"]["periodLabel"] == "T9/2026 – T11/2026"
+    assert d_rain["replenishment_summary"]["dominantSeason"] == "RAINY_SEASON"
+    assert d_rain["replenishment_plan"][0]["sku"] == "CAT-TOFU-6L"
+    assert d_rain["replenishment_plan"][0]["priority"] == "HIGH_DEMAND"
+    assert d_rain["replenishment_plan"][0]["suggestedImportQty"] > 0
+    assert len(d_rain["replenishment_plan"][0]["monthlyBreakdown"]) == 3
+
+    # 2. Chuyển mốc sang Mùa Nắng Nóng T4/2027 (4 tháng) + nắng nóng +3°C -> Pate giải nhiệt lên Top 1
+    res_summer = client.post(
+        "/api/forecast/multi-year-seasonal",
+        json={
+            "historical_months": demo_records,
+            "start_year": 2027,
+            "start_month": 4,
+            "target_months_ahead": 4,
+            "temp_delta_c": 3.0,
+            "current_products": sample_products,
+        },
+    )
+    assert res_summer.status_code == 200
+    d_summer = res_summer.json()
+    assert [(f["year"], f["month"]) for f in d_summer["seasonal_forecasts"]] == [
+        (2027, 4), (2027, 5), (2027, 6), (2027, 7)
+    ]
+    assert d_summer["replenishment_summary"]["dominantSeason"] == "HOT_SUMMER"
+    assert d_summer["replenishment_plan"][0]["sku"] == "PATE-WHIS-85G"
+
+    # 3. Chuyển mốc sang Mùa Lễ Tết T12/2026 (3 tháng) -> Hạt Royal Canin dự trữ lên Top 1
+    res_tet = client.post(
+        "/api/forecast/multi-year-seasonal",
+        json={
+            "historical_months": demo_records,
+            "start_year": 2026,
+            "start_month": 12,
+            "target_months_ahead": 3,
+            "current_products": sample_products,
+        },
+    )
+    assert res_tet.status_code == 200
+    d_tet = res_tet.json()
+    assert [(f["year"], f["month"]) for f in d_tet["seasonal_forecasts"]] == [
+        (2026, 12), (2027, 1), (2027, 2)
+    ]
+    assert d_tet["replenishment_summary"]["dominantSeason"] == "HOLIDAY_TET"
+    assert d_tet["replenishment_plan"][0]["sku"] == "RC-MINI-2KG"

@@ -200,7 +200,6 @@ export default function Sidebar({
       case 'CUSTOMER':
         return [
           { id: 'pets', label: 'Hồ Sơ Thú Cưng', icon: PawPrint },
-          { id: 'reproduction', label: 'Khoa Sinh Sản', icon: Activity },
           { id: 'booking', label: 'Đặt Lịch Dịch Vụ', icon: Calendar },
           { id: 'shop', label: 'Mua Sắm Vật Phẩm', icon: ShoppingBag },
           { id: 'history', label: 'Tiến Độ & Lịch Hẹn', icon: LayoutDashboard },

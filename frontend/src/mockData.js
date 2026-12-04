@@ -176,60 +176,6 @@ export const INITIAL_SERVICES = [
     price: 220000,
     category: 'Khám Bệnh & Trị Liệu',
     status: 'ACTIVE'
-  },
-  {
-    id: 's15',
-    name: 'Siêu Âm Thai Kỹ Thuật Số Doppler & Dự Sinh Chuẩn Xác',
-    description: 'Chẩn đoán thai sớm từ ngày thứ 21. Đếm túi thai, đo nhịp tim thai bằng máy Doppler chuyên dụng và dự đoán ngày sinh chính xác.',
-    durationMinutes: 25,
-    price: 150000,
-    category: 'Khám Bệnh & Trị Liệu',
-    status: 'ACTIVE'
-  },
-  {
-    id: 's16',
-    name: 'Gói Hộ Sinh Đỡ Đẻ & Hồi Sức Sơ Sinh An Toàn 24/7',
-    description: 'Bác sĩ thú y trực tiếp theo dõi gò tử cung, hỗ trợ thế thai khó sinh, cắt rốn tiệt trùng và kích thở lồng ấp sơ sinh.',
-    durationMinutes: 120,
-    price: 350000,
-    category: 'Khám Bệnh & Trị Liệu',
-    status: 'ACTIVE'
-  },
-  {
-    id: 's17',
-    name: 'Phẫu Thuật Mổ Đẻ Cấp Cứu Vô Trùng (C-Section)',
-    description: 'Mổ lấy thai cấp cứu vô trùng khi khó sinh, suy thai hoặc kẹt xương chậu. Gây mê bay hơi Isoflurane an toàn tuyệt đối cho mẹ & con.',
-    durationMinutes: 60,
-    price: 850000,
-    category: 'Khám Bệnh & Trị Liệu',
-    status: 'ACTIVE'
-  },
-  {
-    id: 's18',
-    name: 'Triệt Sản Mèo Cái / Chó Cái Công Nghệ Minilap Thẩm Mỹ',
-    description: 'Cắt tử cung buồng trứng đường rạch vi phẫu siêu nhỏ 1-1.5cm, khâu chỉ tự tiêu nội bì, không sẹo lồi, hồi phục nhanh sau 24h.',
-    durationMinutes: 45,
-    price: 450000,
-    category: 'Khám Bệnh & Trị Liệu',
-    status: 'ACTIVE'
-  },
-  {
-    id: 's19',
-    name: 'Thiến Chó Đực / Mèo Đực An Toàn & Kháng Khuẩn',
-    description: 'Tiểu phẫu thiến 15 phút an toàn nhẹ nhàng, loại trừ nguy cơ ung thư tinh hoàn và kiểm soát triệt để hành vi xịt nước tiểu hôi đánh dấu.',
-    durationMinutes: 25,
-    price: 280000,
-    category: 'Khám Bệnh & Trị Liệu',
-    status: 'ACTIVE'
-  },
-  {
-    id: 's20',
-    name: 'Phẫu Thuật Cấp Cứu Viêm Tử Cung Tích Mủ (Pyometra)',
-    description: 'Giải phóng ổ mủ trong tử cung cho thú cưng bị biến chứng do tiêm thuốc tránh thai dạo hoặc rối loạn nội tiết tố, cứu sống nhiễm trùng máu.',
-    durationMinutes: 75,
-    price: 900000,
-    category: 'Khám Bệnh & Trị Liệu',
-    status: 'ACTIVE'
   }
 ].map((s) => ({ ...s, image: SERVICE_IMAGES[s.id] }));
 
@@ -4408,14 +4354,14 @@ export const INITIAL_REVIEWS = [
   {
     id: 'rev-2',
     targetType: 'SERVICE',
-    targetId: 's15',
-    targetName: 'Siêu Âm Thai Kỹ Thuật Số Doppler & Dự Sinh Chuẩn Xác',
+    targetId: 's14',
+    targetName: 'Trị Liệu Nấm Da, Xông Hơi Khí Dung & Phục Hồi Lông Hư Tổn',
     customerId: 'u-5',
     customerName: 'Hoàng Thị Yến',
     petName: 'Bé Miu Miu • Mèo Anh Lông Ngắn',
     rating: 5,
-    comment: 'Cảm ơn đội ngũ bác sĩ Petzera đã siêu âm chuẩn xác và trực hộ sinh lúc nửa đêm cho bé Miu mẹ tròn con vuông 4 bé mèo con khỏe mạnh. Bác sĩ hướng dẫn chăm sau sinh siêu tận tâm.',
-    staffReply: 'Chúc mừng gia đình bé Miu Miu đón 4 thiên thần nhỏ khỏe mạnh! Petzera luôn trực 24/7 đồng hành cùng mẹ con bé ạ.',
+    comment: 'Bé Miu bị nấm kẽ chân kéo dài nhưng sau liệu trình ánh sáng xanh và ngâm thảo mộc ở Petzera đã khỏi hẳn, lông mọc lại dày mượt. Bác sĩ hướng dẫn chăm sóc tại nhà rất tận tâm.',
+    staffReply: 'Cảm ơn chị Yến và bé Miu Miu đã tin tưởng Petzera! Chúc bé luôn có bộ lông khỏe mượt ạ.',
     createdAt: '2026-08-20T14:30:00.000Z'
   },
   {
@@ -4486,14 +4432,14 @@ export const INITIAL_REVIEWS = [
   {
     id: 'rev-8',
     targetType: 'SERVICE',
-    targetId: 's18',
-    targetName: 'Triệt Sản Mèo Cái / Chó Cái Công Nghệ Minilap Thẩm Mỹ',
+    targetId: 's30',
+    targetName: 'Xét Nghiệm Máu Sinh Hóa 14 Chỉ Số & Tầm Soát Ký Sinh Trùng Máu',
     customerId: 'u-5',
     customerName: 'Võ Thị Thanh Trúc',
     petName: 'Bé Bơ • Mèo Ragdoll',
     rating: 5,
-    comment: 'Vết mổ Minilap bé xíu chưa tới 1.5cm, khâu chỉ tự tiêu nên không phải tháo chỉ. Hôm sau bé đã ăn uống đi lại bình thường, bác sĩ còn gọi hỏi thăm mỗi ngày.',
-    staffReply: 'Petzera rất vui khi bé Bơ hồi phục nhanh chóng ạ! Chị nhớ cho bé đeo vòng cổ chống liếm đủ 5 ngày nhé.',
+    comment: 'Bác sĩ lấy máu rất nhẹ tay nên bé Bơ không bị hoảng sợ, trả kết quả phân tích 14 chỉ số gan thận nhanh chóng và tư vấn chế độ dinh dưỡng cực kỳ dễ hiểu.',
+    staffReply: 'Petzera rất vui khi bé Bơ có kết quả xét nghiệm khỏe mạnh ạ! Hẹn gặp bé ở lịch kiểm tra định kỳ tới nhé.',
     createdAt: '2026-11-21T16:40:00.000Z'
   },
   {
@@ -4616,9 +4562,9 @@ export const INITIAL_AUDIT_LOGS = [
   { id: 'log-3', time: '09:20 - Hôm nay', category: 'INVENTORY', actor: 'Lê Văn Kho', action: 'Chạy AI quét rủi ro tồn kho', detail: 'Phát hiện 6 SKU dưới ngưỡng an toàn (Royal Canin, Sữa tắm SOS, Petkit, NexGard).' },
   { id: 'log-4', time: '10:05 - Hôm nay', category: 'INVENTORY', actor: 'Nguyễn Văn Admin', action: 'Phê duyệt phiếu nhập #prop-205', detail: 'Duyệt nhập +15 Máy Lọc Nước Petkit Eversweet từ NCC Petkit & Touchdog VN.' },
   { id: 'log-5', time: '10:40 - Hôm nay', category: 'ACCOUNT', actor: 'Nguyễn Văn Admin', action: 'Cập nhật tài khoản nhân sự', detail: 'Kích hoạt tài khoản BS. Nguyễn Minh Quân và Master Groomer Phạm Thùy Linh.' },
-  { id: 'log-6', time: '11:15 - Hôm nay', category: 'SYSTEM', actor: 'Trần Thị Chăm Sóc', action: 'Mở rộng danh mục 24 dịch vụ', detail: 'Bổ sung Tắm Sục Ozone Nano, Gỡ Rối Collagen, Vắc xin 7 bệnh, Microchip ISO & Xét nghiệm máu.' },
+  { id: 'log-6', time: '11:15 - Hôm nay', category: 'SYSTEM', actor: 'Trần Thị Chăm Sóc', action: 'Mở rộng danh mục 18 dịch vụ', detail: 'Bổ sung Tắm Sục Ozone Nano, Gỡ Rối Collagen, Vắc xin 7 bệnh, Microchip ISO & Xét nghiệm máu.' },
   { id: 'log-7', time: '13:30 - Hôm nay', category: 'INVENTORY', actor: 'Đỗ Anh Tuấn (Thủ Kho)', action: 'Nhập kho thực tế đơn #prop-206', detail: 'Đã nhập +50 túi Súp Thưởng Inaba Ciao Sò Điệp vào kho chính.' },
-  { id: 'log-8', time: '14:50 - Hôm nay', category: 'SYSTEM', actor: 'Trần Thị Chăm Sóc', action: 'Phản hồi đánh giá 5★ khách hàng', detail: 'Gửi phản hồi cảm ơn tới đánh giá dịch vụ Spa & Khoa Sinh Sản của khách hàng.' },
+  { id: 'log-8', time: '14:50 - Hôm nay', category: 'SYSTEM', actor: 'Trần Thị Chăm Sóc', action: 'Phản hồi đánh giá 5★ khách hàng', detail: 'Gửi phản hồi cảm ơn tới đánh giá dịch vụ Spa & Khám Thú Y của khách hàng.' },
   { id: 'log-9', time: '16:10 - Hôm nay', category: 'INVENTORY', actor: 'Lê Văn Kho', action: 'Gửi đề xuất nhập hàng AI mới', detail: 'Lập 4 phiếu đề xuất nhập hàng DRAFT chờ Admin phê duyệt cuối ngày.' },
   { id: 'log-10', time: '18:00 - Hôm nay', category: 'SECURITY', actor: 'Nguyễn Văn Admin', action: 'Kiểm tra tách biệt cổng đăng nhập', detail: 'Xác minh Portal Isolation & OTP Quên mật khẩu hoạt động ổn định.' }
 ];

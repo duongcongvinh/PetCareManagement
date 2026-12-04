@@ -36,15 +36,15 @@ export default function AboutUsSection({
       icon: Activity,
       color: '#e11d48',
       bg: '#ffe4e6',
-      title: 'Khoa Sinh Sản & Thú Y 24/7',
-      desc: 'Bác sĩ trực xuyên đêm cho siêu âm Doppler, đỡ đẻ, phẫu thuật cấp cứu sản khoa và triệt sản vi phẫu Minilap hồi phục nhanh.'
+      title: 'Khám Bệnh & Trị Liệu 24/7',
+      desc: 'Bác sĩ thú y trực 24/7 khám tổng quát, siêu âm chẩn đoán ổ bụng, xét nghiệm sinh hóa 14 chỉ số và trị liệu nấm da phục hồi lông.'
     },
     {
       icon: HeartHandshake,
       color: '#0284c7',
       bg: '#e0f2fe',
-      title: 'Tiêm Phòng & Khám Trị Liệu',
-      desc: 'Vắc xin nhập khẩu bảo quản chuẩn lạnh 2–8°C, siêu âm chẩn đoán tổng quát, trị liệu nấm da và lưu sổ y bạ điện tử trọn đời.'
+      title: 'Tiêm Phòng & Microchip ISO',
+      desc: 'Vắc xin nhập khẩu bảo quản chuẩn lạnh 2–8°C (5in1, 7 bệnh, 4 bệnh mèo, phòng dại), gắn Microchip quốc tế và lưu sổ y bạ điện tử.'
     },
     {
       icon: ShoppingBag,
@@ -86,7 +86,7 @@ export default function AboutUsSection({
                 <span style={{ color: '#ea580c' }}>Toàn Diện 24/7</span>
               </h1>
               <p style={{ fontSize: '0.94rem', color: '#475569', lineHeight: 1.72, marginBottom: '1rem' }}>
-                <strong>Petzera</strong> được xây dựng với sứ mệnh mang đến trải nghiệm chăm sóc thú cưng minh bạch, tận tâm và chuẩn y khoa ngay tại trung tâm TP. Hồ Chí Minh. Từ <strong>Spa Grooming 5★</strong>, <strong>Tiêm phòng vắc xin</strong>, <strong>Khám bệnh, Trị liệu &amp; Khoa Sinh Sản 24/7</strong> cho đến <strong>Pet Shop chính hãng</strong> — tất cả được kết nối mượt mà trên một nền tảng đặt lịch không trùng giờ hiện đại.
+                <strong>Petzera</strong> được xây dựng với sứ mệnh mang đến trải nghiệm chăm sóc thú cưng minh bạch, tận tâm và chuẩn y khoa ngay tại trung tâm TP. Hồ Chí Minh. Từ <strong>Spa Grooming 5★</strong>, <strong>Tiêm phòng vắc xin</strong>, <strong>Khám bệnh &amp; Trị liệu 24/7</strong> cho đến <strong>Pet Shop chính hãng</strong> — tất cả được kết nối mượt mà trên một nền tảng đặt lịch không trùng giờ hiện đại.
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '1.35rem' }}>
                 {[
@@ -190,7 +190,7 @@ export default function AboutUsSection({
             <p style={{ fontSize: '0.85rem', color: '#64748b', margin: 0, maxWidth: 680 }}>
               {isFullPage
                 ? 'Không gian sạch sẽ chuẩn y khoa, bãi giữ xe rộng rãi và đội ngũ bác sĩ thú y — Master Groomer sẵn sàng đón bé cưng bất cứ lúc nào.'
-                : 'Hệ thống Spa Grooming 5★, Khoa Sinh Sản Thú Y trực 24/7 và Pet Shop chính hãng — luôn mở cửa chào đón bạn cùng bé cưng mọi khung giờ.'}
+                : 'Hệ thống Spa Grooming 5★, Phòng khám Thú Y trực 24/7 và Pet Shop chính hãng — luôn mở cửa chào đón bạn cùng bé cưng mọi khung giờ.'}
             </p>
           </div>
           {!isFullPage && onTabChange && (

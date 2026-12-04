@@ -382,16 +382,22 @@ export const apiService = {
   },
 
   triggerSeasonalForecast: async (historicalMonths, options = {}, token = null) => {
+    const payload = {
+      historical_months: historicalMonths,
+      target_months_ahead: options.targetMonthsAhead || 6,
+      temp_delta_c: options.tempDeltaC || 0,
+      rainfall_pct_change: options.rainfallPctChange || 0,
+      promo_boost_pct: options.promoBoostPct || 0
+    };
+    if (options.startYear) payload.start_year = Number(options.startYear);
+    if (options.startMonth) payload.start_month = Number(options.startMonth);
+    if (Array.isArray(options.currentProducts) && options.currentProducts.length > 0) {
+      payload.current_products = options.currentProducts;
+    }
     const res = await fetch(`${API_BASE_URL}/forecasting/seasonal`, {
       method: 'POST',
       headers: getHeaders(token),
-      body: JSON.stringify({
-        historical_months: historicalMonths,
-        target_months_ahead: options.targetMonthsAhead || 6,
-        temp_delta_c: options.tempDeltaC || 0,
-        rainfall_pct_change: options.rainfallPctChange || 0,
-        promo_boost_pct: options.promoBoostPct || 0
-      })
+      body: JSON.stringify(payload)
     });
     const data = await res.json();
     return { ...data, _ok: res.ok };
