@@ -34,6 +34,7 @@ router.get('/services', appointmentController.getServices);
 router.post('/services', authenticateToken, authorizeRoles('ADMIN', 'CARE_STAFF'), appointmentController.createService);
 router.put('/services/:id', authenticateToken, authorizeRoles('ADMIN', 'CARE_STAFF'), appointmentController.updateService);
 router.delete('/services/:id', authenticateToken, authorizeRoles('ADMIN', 'CARE_STAFF'), appointmentController.deleteService);
+router.get('/appointments/booked-slots', appointmentController.getBookedSlots);
 router.get('/appointments', authenticateToken, appointmentController.getAppointments);
 router.post('/appointments', authenticateToken, appointmentController.createAppointment);
 router.put('/appointments/:id', authenticateToken, appointmentController.rescheduleAppointment);

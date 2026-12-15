@@ -141,6 +141,8 @@ const normalizeAppointmentList = (list) => {
     const resolvedPrice = Number(a.totalPrice ?? a.price ?? a.service?.price) || 0;
     return {
       ...a,
+      petId: a.petId || a.pet?.id || '',
+      serviceId: a.serviceId || a.service?.id || '',
       rawAppointmentDate: rawDate,
       appointmentDate: dateStr,
       petName: a.pet?.name || a.petName || 'Thú cưng',
@@ -152,6 +154,26 @@ const normalizeAppointmentList = (list) => {
       price: resolvedPrice,
       totalPrice: resolvedPrice,
       staffName: a.staff?.fullName || a.staffName || null,
+    };
+  });
+};
+
+const normalizeBookedSlots = (list) => {
+  if (!Array.isArray(list)) return [];
+  return list.filter(Boolean).map((s) => {
+    const rawDate = s.appointmentDate || '';
+    const dateStr =
+      typeof rawDate === 'string' && rawDate.includes('T')
+        ? rawDate.split('T')[0]
+        : rawDate instanceof Date
+          ? rawDate.toISOString().split('T')[0]
+          : String(rawDate || '');
+    return {
+      id: s.id,
+      serviceId: s.serviceId || '',
+      appointmentDate: dateStr,
+      timeSlot: s.timeSlot || '',
+      status: s.status || 'PENDING',
     };
   });
 };
@@ -558,6 +580,7 @@ export default function App() {
     const raw = getInitialState(`${portalScopePrefix}appointments`, []);
     return Array.isArray(raw) ? normalizeAppointmentList(raw.filter((a) => isMongoObjectId(a?.id))) : [];
   });
+  const [bookedSlots, setBookedSlots] = useState([]);
   const [products, setProducts] = useState(() => {
     const raw = getInitialState('petcare_products', []);
     return Array.isArray(raw) ? normalizeProductList(raw.filter((p) => isMongoObjectId(p?.id))) : [];
@@ -672,13 +695,14 @@ export default function App() {
   const syncLiveDatabase = useCallback(async () => {
     const { token, user } = authRef.current;
 
-    // 1. Public MongoDB collections (Users, Services, Products, Suppliers, Reviews) + Shared Live State
+    // 1. Public MongoDB collections (Users, Services, Products, Suppliers, Reviews, Booked Slots) + Shared Live State
     const [
       usersRes,
       servicesRes,
       productsRes,
       suppliersRes,
       reviewsRes,
+      bookedSlotsRes,
       liveSyncRes,
     ] = await Promise.all([
       apiService.getUsers().catch(() => null),
@@ -686,8 +710,13 @@ export default function App() {
       apiService.getProducts().catch(() => null),
       apiService.getSuppliers().catch(() => null),
       apiService.getReviews().catch(() => null),
+      apiService.getBookedSlots().catch(() => null),
       apiService.getLiveSyncState().catch(() => null),
     ]);
+
+    if (Array.isArray(bookedSlotsRes)) {
+      setBookedSlots(normalizeBookedSlots(bookedSlotsRes));
+    }
 
     const sharedData = liveSyncRes && liveSyncRes.data ? liveSyncRes.data : null;
     if (sharedData && sharedData.supplierCategoryOverrides) {
@@ -1128,15 +1157,44 @@ export default function App() {
 
   const handleBookAppointment = async (bookingData) => {
     const selectedService = services.find(s => s.id === bookingData.serviceId) || services[0];
+    const selectedPet = pets.find(p => p.id === bookingData.petId) || pets[0];
+    const targetServiceId = bookingData.serviceId || selectedService?.id || '';
+    const targetPetId = bookingData.petId || selectedPet?.id || '';
+    const activeStatuses = ['PENDING', 'CONFIRMED', 'IN_PROGRESS'];
 
-    const isConflict = appointments.some(a =>
+    const combinedServiceSlots = [...appointments, ...bookedSlots];
+    const serviceConflict = combinedServiceSlots.find(a =>
       a.appointmentDate === bookingData.appointmentDate &&
       a.timeSlot === bookingData.timeSlot &&
-      ['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(a.status)
+      a.serviceId === targetServiceId &&
+      activeStatuses.includes(a.status)
     );
 
-    if (isConflict) {
-      return { error: `Khung giờ ${bookingData.timeSlot} ngày ${bookingData.appointmentDate} đã có khách khác đặt trùng. Vui lòng chọn giờ khác!` };
+    if (serviceConflict) {
+      const samePetConflict = targetPetId && serviceConflict.petId === targetPetId;
+      if (samePetConflict) {
+        return {
+          error: `Bé ${selectedPet?.name || serviceConflict.petName || 'thú cưng này'} đã có lịch "${selectedService?.name || 'dịch vụ này'}" vào khung giờ ${bookingData.timeSlot} ngày ${bookingData.appointmentDate} rồi!`,
+        };
+      }
+      return {
+        error: `Khung giờ ${bookingData.timeSlot} ngày ${bookingData.appointmentDate} của dịch vụ "${selectedService?.name || 'này'}" đã có khách đặt. Vui lòng chọn khung giờ hoặc dịch vụ khác!`,
+      };
+    }
+
+    const petConflict = targetPetId
+      ? appointments.find(a =>
+          a.appointmentDate === bookingData.appointmentDate &&
+          a.timeSlot === bookingData.timeSlot &&
+          a.petId === targetPetId &&
+          activeStatuses.includes(a.status)
+        )
+      : null;
+
+    if (petConflict) {
+      return {
+        error: `Bé ${selectedPet?.name || petConflict.petName || 'thú cưng này'} đã có lịch "${petConflict.serviceName || 'dịch vụ khác'}" vào khung giờ ${bookingData.timeSlot} ngày ${bookingData.appointmentDate}. Một thú cưng không thể đặt trùng 2 dịch vụ cùng khung giờ!`,
+      };
     }
 
     let newApp;
@@ -1185,6 +1243,16 @@ export default function App() {
 
     const updated = [newApp, ...appointments.filter((a) => a.id !== newApp.id)];
     setAppointments(updated);
+    setBookedSlots((prev) => [
+      {
+        id: newApp.id,
+        serviceId: newApp.serviceId,
+        appointmentDate: newApp.appointmentDate,
+        timeSlot: newApp.timeSlot,
+        status: newApp.status || 'PENDING',
+      },
+      ...prev.filter((s) => s.id !== newApp.id),
+    ]);
     broadcastSync('SYNC_APPOINTMENTS', updated, 'petcare_appointments');
     handleAddAuditLog(
       'SYSTEM',
@@ -1353,20 +1421,44 @@ export default function App() {
     const target = appointments.find((a) => a.id === appId);
     if (!target) return { error: 'Không tìm thấy lịch hẹn cần đổi!' };
 
-    const isConflict = appointments.some(
+    const activeStatuses = ['PENDING', 'CONFIRMED', 'IN_PROGRESS'];
+    const combinedServiceSlots = [...appointments, ...bookedSlots];
+    const serviceConflict = combinedServiceSlots.find(
       (a) =>
         a.id !== appId &&
         a.appointmentDate === updates.appointmentDate &&
         a.timeSlot === updates.timeSlot &&
-        ['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(a.status)
+        a.serviceId === target.serviceId &&
+        activeStatuses.includes(a.status)
     );
-    if (isConflict) {
-      return { error: `Khung giờ ${updates.timeSlot} ngày ${updates.appointmentDate} đã có khách đặt. Vui lòng chọn giờ khác!` };
+    if (serviceConflict) {
+      return {
+        error: `Khung giờ ${updates.timeSlot} ngày ${updates.appointmentDate} của dịch vụ "${target.serviceName || 'này'}" đã có khách đặt. Vui lòng chọn khung giờ khác!`,
+      };
+    }
+
+    const petConflict = target.petId
+      ? appointments.find(
+          (a) =>
+            a.id !== appId &&
+            a.appointmentDate === updates.appointmentDate &&
+            a.timeSlot === updates.timeSlot &&
+            a.petId === target.petId &&
+            activeStatuses.includes(a.status)
+        )
+      : null;
+    if (petConflict) {
+      return {
+        error: `Bé ${target.petName || petConflict.petName || 'thú cưng này'} đã có lịch "${petConflict.serviceName || 'dịch vụ khác'}" vào khung giờ ${updates.timeSlot} ngày ${updates.appointmentDate}. Không thể đổi sang khung giờ bị trùng!`,
+      };
     }
 
     try {
       const res = await apiService.rescheduleAppointment(appId, updates, authToken);
-      if (res && res.message && !res.appointment && res.message.includes('đã có khách')) {
+      if (res && res._ok === false && res.message) {
+        return { error: res.message };
+      }
+      if (res && res.message && !res.appointment) {
         return { error: res.message };
       }
     } catch (e) {}
@@ -1382,6 +1474,17 @@ export default function App() {
         : a
     );
     setAppointments(updated);
+    setBookedSlots((prev) =>
+      prev.map((s) =>
+        s.id === appId
+          ? {
+              ...s,
+              appointmentDate: updates.appointmentDate || s.appointmentDate,
+              timeSlot: updates.timeSlot || s.timeSlot,
+            }
+          : s
+      )
+    );
     broadcastSync('SYNC_APPOINTMENTS', updated, 'petcare_appointments');
     await syncLiveDatabase();
     toast.success('Đã đổi lịch hẹn thành công!', 'Đổi Lịch Hẹn');
@@ -1429,6 +1532,7 @@ export default function App() {
         : a
     );
     setAppointments(updated);
+    setBookedSlots((prev) => prev.filter((s) => s.id !== appId));
     broadcastSync('SYNC_APPOINTMENTS', updated, 'petcare_appointments');
     if (target) {
       handleAddAuditLog(
@@ -1491,6 +1595,11 @@ export default function App() {
       return a;
     });
     setAppointments(updated);
+    if (['COMPLETED', 'CANCELLED'].includes(newStatus)) {
+      setBookedSlots((prev) => prev.filter((s) => s.id !== appId));
+    } else {
+      setBookedSlots((prev) => prev.map((s) => (s.id === appId ? { ...s, status: newStatus } : s)));
+    }
     broadcastSync('SYNC_APPOINTMENTS', updated, 'petcare_appointments');
     if (target) {
       handleAddAuditLog('SYSTEM', 'Cập nhật tiến độ ca hẹn', `Ca "${target.serviceName}" (${target.petName}) → ${newStatus}.`);
@@ -2099,6 +2208,7 @@ export default function App() {
             pets={pets}
             services={services}
             appointments={appointments}
+            bookedSlots={bookedSlots}
             products={products}
             promotions={promotions}
             orders={orders}

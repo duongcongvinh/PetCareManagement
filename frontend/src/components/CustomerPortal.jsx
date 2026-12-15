@@ -362,6 +362,7 @@ export default function CustomerPortal({
   pets, 
   services, 
   appointments, 
+  bookedSlots = [],
   products, 
   promotions = [],
   orders = [],
@@ -555,31 +556,72 @@ export default function CustomerPortal({
     { label: '🌙 Ca Đêm Trực 24/7 (22:00 - 06:00)', hours: [22, 23, 0, 1, 2, 3, 4, 5] }
   ];
 
-  const getSlotStatus = (hour, dateStr) => {
+  const getSlotStatus = (hour, dateStr, { serviceId, petId, excludeAppointmentId } = {}) => {
     const slotValue = formatHourSlot(hour);
     const todayStr = getLocalTodayStr();
 
     if (dateStr === todayStr) {
       const currH = new Date().getHours();
       if (hour < currH) {
-        return { value: slotValue, disabled: true, statusText: 'Đã qua giờ' };
+        return { value: slotValue, disabled: true, statusText: 'Đã qua giờ', reason: 'PAST' };
       }
     }
 
-    const isBooked = appointments.some((a) =>
-      a.appointmentDate === dateStr &&
-      a.timeSlot === slotValue &&
-      ['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(a.status)
-    );
-    if (isBooked) return { value: slotValue, disabled: true, statusText: 'Đã có lịch - Khóa slot' };
+    const activeStatuses = ['PENDING', 'CONFIRMED', 'IN_PROGRESS'];
+    const targetServiceId = serviceId !== undefined ? serviceId : (bookingForm.serviceId || services[0]?.id || '');
+    const targetPetId = petId !== undefined ? petId : (bookingForm.petId || '');
 
-    return { value: slotValue, disabled: false, statusText: 'Còn trống' };
+    // 1. Khóa theo từng dịch vụ (tính cả lịch của khách khác từ bookedSlots)
+    const serviceSlots = [...appointments, ...bookedSlots];
+    const serviceConflict = targetServiceId
+      ? serviceSlots.find((a) =>
+          a.id !== excludeAppointmentId &&
+          a.appointmentDate === dateStr &&
+          a.timeSlot === slotValue &&
+          a.serviceId === targetServiceId &&
+          activeStatuses.includes(a.status)
+        )
+      : null;
+
+    // 2. Chặn trùng cùng 1 thú cưng (một bé không thể làm 2 dịch vụ cùng khung giờ)
+    const petConflict = targetPetId
+      ? appointments.find((a) =>
+          a.id !== excludeAppointmentId &&
+          a.appointmentDate === dateStr &&
+          a.timeSlot === slotValue &&
+          a.petId === targetPetId &&
+          activeStatuses.includes(a.status)
+        )
+      : null;
+
+    if (serviceConflict) {
+      if (petConflict && petConflict.serviceId === targetServiceId) {
+        return {
+          value: slotValue,
+          disabled: true,
+          statusText: `Bé ${petConflict.petName || 'này'} đã đặt dịch vụ này`,
+          reason: 'PET_AND_SERVICE',
+        };
+      }
+      return { value: slotValue, disabled: true, statusText: 'Dịch vụ đã kín lịch - Khóa slot', reason: 'SERVICE' };
+    }
+
+    if (petConflict) {
+      return {
+        value: slotValue,
+        disabled: true,
+        statusText: `Bé ${petConflict.petName || 'này'} đã có lịch giờ này`,
+        reason: 'PET',
+      };
+    }
+
+    return { value: slotValue, disabled: false, statusText: 'Còn trống', reason: null };
   };
 
-  const findNextAvailableSlot = (dateStr) => {
+  const findNextAvailableSlot = (dateStr, options = {}) => {
     const orderedHours = Array.from({ length: 24 }, (_, h) => h);
     for (const h of orderedHours) {
-      const st = getSlotStatus(h, dateStr);
+      const st = getSlotStatus(h, dateStr, options);
       if (!st.disabled) return st.value;
     }
     return '09:00 - 10:00';
@@ -657,21 +699,25 @@ export default function CustomerPortal({
     }
   }, [services, bookingForm.serviceId]);
 
-  // Tự động chọn khung giờ trống gần nhất khi đổi ngày hoặc mở modal đặt lịch 24/7
+  // Tự động chọn khung giờ trống gần nhất khi đổi ngày, đổi dịch vụ, đổi thú cưng hoặc mở modal đặt lịch 24/7
   useEffect(() => {
     if (!showBookingModal) return;
+    const slotCtx = {
+      serviceId: bookingForm.serviceId || services[0]?.id || '',
+      petId: bookingForm.petId || myPets[0]?.id || '',
+    };
     const selectedHour = parseInt((bookingForm.timeSlot || '').slice(0, 2), 10);
     const currentStatus = Number.isNaN(selectedHour)
       ? { disabled: true }
-      : getSlotStatus(selectedHour, bookingForm.appointmentDate);
+      : getSlotStatus(selectedHour, bookingForm.appointmentDate, slotCtx);
     if (currentStatus.disabled) {
-      const nextSlot = findNextAvailableSlot(bookingForm.appointmentDate);
+      const nextSlot = findNextAvailableSlot(bookingForm.appointmentDate, slotCtx);
       if (nextSlot && nextSlot !== bookingForm.timeSlot) {
         setBookingForm(prev => ({ ...prev, timeSlot: nextSlot }));
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showBookingModal, bookingForm.appointmentDate, appointments]);
+  }, [showBookingModal, bookingForm.appointmentDate, bookingForm.serviceId, bookingForm.petId, appointments, bookedSlots]);
 
   const openCreatePetModal = () => {
     setEditingPet(null);
@@ -4839,7 +4885,11 @@ export default function CustomerPortal({
                           const isSameSlot =
                             rescheduleForm.appointmentDate === String(editingAppointment.appointmentDate || '').slice(0, 10) &&
                             slotVal === editingAppointment.timeSlot;
-                          const st = getSlotStatus(h, rescheduleForm.appointmentDate);
+                          const st = getSlotStatus(h, rescheduleForm.appointmentDate, {
+                            serviceId: editingAppointment.serviceId,
+                            petId: editingAppointment.petId,
+                            excludeAppointmentId: editingAppointment.id,
+                          });
                           const disabled = !isSameSlot && st.disabled;
                           return (
                             <option key={slotVal} value={slotVal} disabled={disabled}>
@@ -4974,7 +5024,10 @@ export default function CustomerPortal({
                       {BOOKING_TIME_SLOT_GROUPS.map((group) => (
                         <optgroup key={group.label} label={group.label}>
                           {group.hours.map((h) => {
-                            const slot = getSlotStatus(h, bookingForm.appointmentDate);
+                            const slot = getSlotStatus(h, bookingForm.appointmentDate, {
+                              serviceId: bookingForm.serviceId || (services[0] ? services[0].id : ''),
+                              petId: bookingForm.petId || (myPets[0] ? myPets[0].id : ''),
+                            });
                             return (
                               <option key={slot.value} value={slot.value} disabled={slot.disabled}>
                                 {slot.value} ({slot.statusText})
@@ -4984,6 +5037,9 @@ export default function CustomerPortal({
                         </optgroup>
                       ))}
                     </select>
+                    <small style={{ display: 'block', marginTop: '4px', fontSize: '0.73rem', color: '#64748b' }}>
+                      Khóa slot riêng theo từng dịch vụ &amp; tự động chặn trùng giờ cho cùng 1 thú cưng.
+                    </small>
                   </div>
                 </div>
 

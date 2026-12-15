@@ -10,6 +10,17 @@ const getAppointments = async (req, res) => {
   }
 };
 
+const getBookedSlots = async (req, res) => {
+  try {
+    const { date, serviceId } = req.query;
+    const slots = await appointmentService.getBookedSlots({ date, serviceId });
+    return res.json(slots);
+  } catch (error) {
+    console.error('Get booked slots error:', error);
+    return res.status(500).json({ message: 'Lỗi lấy danh sách khung giờ đã đặt.' });
+  }
+};
+
 const createAppointment = async (req, res) => {
   try {
     const { petId, serviceId, appointmentDate, totalPrice, timeSlot, notes } = req.body;
@@ -125,6 +136,7 @@ const deleteService = async (req, res) => {
 
 module.exports = {
   getAppointments,
+  getBookedSlots,
   createAppointment,
   updateStatus,
   rescheduleAppointment,

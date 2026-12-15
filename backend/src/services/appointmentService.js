@@ -1,5 +1,105 @@
 const prisma = require('../config/prisma');
 
+const ACTIVE_SLOT_STATUSES = ['PENDING', 'CONFIRMED', 'IN_PROGRESS'];
+
+const getDayRange = (dateInput) => {
+  const targetDate = dateInput instanceof Date ? new Date(dateInput.getTime()) : new Date(dateInput);
+  const startOfDay = new Date(targetDate);
+  startOfDay.setHours(0, 0, 0, 0);
+  const endOfDay = new Date(targetDate);
+  endOfDay.setHours(23, 59, 59, 999);
+  return { targetDate, startOfDay, endOfDay };
+};
+
+/**
+ * Kiểm tra xung đột khung giờ theo Hướng 1:
+ *  1) Khóa theo từng dịch vụ: (serviceId + ngày + khung giờ)
+ *  2) Chặn trùng cùng thú cưng: (petId + ngày + khung giờ)
+ */
+const checkSlotConflict = async (
+  { appointmentDate, timeSlot, serviceId, petId, excludeId },
+  db = prisma
+) => {
+  const { targetDate, startOfDay, endOfDay } = getDayRange(appointmentDate);
+  const orConditions = [];
+  if (serviceId) orConditions.push({ serviceId });
+  if (petId) orConditions.push({ petId });
+  if (orConditions.length === 0) return null;
+
+  const conflicts = await db.appointment.findMany({
+    where: {
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+      appointmentDate: { gte: startOfDay, lte: endOfDay },
+      timeSlot,
+      status: { in: ACTIVE_SLOT_STATUSES },
+      OR: orConditions,
+    },
+    include: {
+      pet: { select: { id: true, name: true } },
+      service: { select: { id: true, name: true } },
+    },
+  });
+
+  if (!conflicts || conflicts.length === 0) return null;
+
+  const dateLabel = targetDate.toLocaleDateString('vi-VN');
+  const serviceConflict = serviceId ? conflicts.find((c) => c.serviceId === serviceId) : null;
+  const petConflict = petId ? conflicts.find((c) => c.petId === petId) : null;
+
+  if (serviceConflict) {
+    const svcName = serviceConflict.service?.name || 'dịch vụ này';
+    if (petId && serviceConflict.petId === petId) {
+      const petName = serviceConflict.pet?.name || 'thú cưng này';
+      return {
+        type: 'PET_AND_SERVICE',
+        conflict: serviceConflict,
+        message: `Bé ${petName} đã có lịch "${svcName}" vào khung giờ ${timeSlot} ngày ${dateLabel} rồi!`,
+      };
+    }
+    return {
+      type: 'SERVICE',
+      conflict: serviceConflict,
+      message: `Khung giờ ${timeSlot} ngày ${dateLabel} của dịch vụ "${svcName}" đã có khách đặt. Vui lòng chọn khung giờ hoặc dịch vụ khác!`,
+    };
+  }
+
+  if (petConflict) {
+    const petName = petConflict.pet?.name || 'thú cưng này';
+    const conflictSvcName = petConflict.service?.name || 'dịch vụ khác';
+    return {
+      type: 'PET',
+      conflict: petConflict,
+      message: `Bé ${petName} đã có lịch "${conflictSvcName}" vào khung giờ ${timeSlot} ngày ${dateLabel}. Một thú cưng không thể đặt trùng 2 dịch vụ cùng khung giờ!`,
+    };
+  }
+
+  return null;
+};
+
+const getBookedSlots = async ({ date, serviceId } = {}, db = prisma) => {
+  const where = {
+    status: { in: ACTIVE_SLOT_STATUSES },
+  };
+  if (serviceId) {
+    where.serviceId = serviceId;
+  }
+  if (date) {
+    const { startOfDay, endOfDay } = getDayRange(date);
+    where.appointmentDate = { gte: startOfDay, lte: endOfDay };
+  }
+  return await db.appointment.findMany({
+    where,
+    select: {
+      id: true,
+      serviceId: true,
+      appointmentDate: true,
+      timeSlot: true,
+      status: true,
+    },
+    orderBy: { appointmentDate: 'asc' },
+  });
+};
+
 const buildAppointmentWhere = (user) => {
   if (user && user.role === 'CUSTOMER') {
     return { customerId: user.id };
@@ -66,28 +166,16 @@ const createNewAppointment = async (
   const targetDate = new Date(appointmentDate);
   const service = await prisma.serviceCatalog.findUnique({ where: { id: serviceId } });
 
-  // Kiểm tra trùng khung giờ (Slot Lock) trong cùng ngày
-  const startOfDay = new Date(targetDate);
-  startOfDay.setHours(0, 0, 0, 0);
-
-  const endOfDay = new Date(targetDate);
-  endOfDay.setHours(23, 59, 59, 999);
-
-  const existingSlot = await prisma.appointment.findFirst({
-    where: {
-      appointmentDate: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-      timeSlot,
-      status: { in: ['PENDING', 'CONFIRMED', 'IN_PROGRESS'] },
-    },
+  // Kiểm tra trùng khung giờ (Slot Lock) theo từng dịch vụ + chặn trùng cùng thú cưng
+  const slotConflict = await checkSlotConflict({
+    appointmentDate: targetDate,
+    timeSlot,
+    serviceId,
+    petId,
   });
 
-  if (existingSlot) {
-    throw new Error(
-      `Khung giờ ${timeSlot} ngày ${new Date(appointmentDate).toLocaleDateString('vi-VN')} đã có khách đặt. Vui lòng chọn khung giờ khác!`
-    );
+  if (slotConflict) {
+    throw new Error(slotConflict.message);
   }
 
   return await prisma.appointment.create({
@@ -149,24 +237,16 @@ const rescheduleAppointment = async (
   const nextDate = appointmentDate ? new Date(appointmentDate) : existing.appointmentDate;
   const nextSlot = timeSlot || existing.timeSlot;
 
-  const startOfDay = new Date(nextDate);
-  startOfDay.setHours(0, 0, 0, 0);
-  const endOfDay = new Date(nextDate);
-  endOfDay.setHours(23, 59, 59, 999);
-
-  const conflict = await prisma.appointment.findFirst({
-    where: {
-      id: { not: id },
-      appointmentDate: { gte: startOfDay, lte: endOfDay },
-      timeSlot: nextSlot,
-      status: { in: ['PENDING', 'CONFIRMED', 'IN_PROGRESS'] },
-    },
+  const slotConflict = await checkSlotConflict({
+    appointmentDate: nextDate,
+    timeSlot: nextSlot,
+    serviceId: existing.serviceId,
+    petId: existing.petId,
+    excludeId: id,
   });
 
-  if (conflict) {
-    throw new Error(
-      `Khung giờ ${nextSlot} ngày ${nextDate.toLocaleDateString('vi-VN')} đã có khách đặt. Vui lòng chọn giờ khác!`
-    );
+  if (slotConflict) {
+    throw new Error(slotConflict.message);
   }
 
   const dataToUpdate = {
@@ -313,6 +393,10 @@ const deleteService = async (id) => {
 };
 
 module.exports = {
+  ACTIVE_SLOT_STATUSES,
+  getDayRange,
+  checkSlotConflict,
+  getBookedSlots,
   buildAppointmentWhere,
   formatCancellationNote,
   getAppointmentsByUser,

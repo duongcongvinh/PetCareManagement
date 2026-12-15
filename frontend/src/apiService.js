@@ -177,13 +177,24 @@ export const apiService = {
     return parseResponse(res);
   },
 
+  getBookedSlots: async (date, serviceId) => {
+    const params = new URLSearchParams();
+    if (date) params.set('date', date);
+    if (serviceId) params.set('serviceId', serviceId);
+    const qs = params.toString();
+    const res = await fetch(`${API_BASE_URL}/appointments/booked-slots${qs ? `?${qs}` : ''}`, {
+      cache: 'no-store'
+    });
+    return parseResponse(res);
+  },
+
   createAppointment: async (appointmentData, token) => {
     const res = await fetch(`${API_BASE_URL}/appointments`, {
       method: 'POST',
       headers: getHeaders(token),
       body: JSON.stringify(appointmentData)
     });
-    return res.json();
+    return parseResponse(res);
   },
 
   updateAppointmentStatus: async (id, status, careSummary, token) => {
@@ -201,7 +212,7 @@ export const apiService = {
       headers: getHeaders(token),
       body: JSON.stringify(payload)
     });
-    return res.json();
+    return parseResponse(res);
   },
 
   cancelAppointment: async (id, reason, token) => {
