@@ -13,6 +13,13 @@ import FloatingContactWidget from './components/FloatingContactWidget';
 
 import { apiService } from './apiService';
 import { formatLocalCancellationNote } from './utils/cancellationNote';
+import {
+  formatPaymentMethodLabel,
+  formatShippingMethodLabel,
+  getPaymentMethodCode,
+  getShippingMethodCode,
+  resolvePaymentStatus,
+} from './utils/orderStatus';
 import { parseCustomerUrl, getPathForCustomerTab, applyPageSEO } from './seoManager';
 import { 
   INITIAL_PETS, 
@@ -210,13 +217,30 @@ const normalizeOrderList = (list) => {
             year: 'numeric',
           })
         : o.date || '';
+      const rawPaymentMethod = o.paymentMethod || (o.payosOrderCode ? 'PAYOS' : 'COD');
+      const paymentMethodCode = getPaymentMethodCode(rawPaymentMethod);
+      const shippingMethodCode = getShippingMethodCode(o.shippingMethod);
+      const resolvedPaymentStatus = resolvePaymentStatus({
+        ...o,
+        paymentMethod: paymentMethodCode,
+      });
       return {
         ...o,
         rawItems,
         items: itemsText,
         totalUnitsSold,
-        customerName: o.customer?.fullName || o.customerName || 'Khách mua hàng',
-        phone: o.customer?.phone || o.phone || '',
+        customerName: o.recipientName || o.customer?.fullName || o.customerName || 'Khách mua hàng',
+        phone: o.recipientPhone || o.customer?.phone || o.phone || '',
+        address: o.deliveryAddress || o.address || o.customer?.address || '',
+        notes: o.deliveryNotes || o.notes || '',
+        paymentMethodCode,
+        paymentMethod: formatPaymentMethodLabel(paymentMethodCode),
+        paymentStatus: resolvedPaymentStatus,
+        shippingMethodCode,
+        shippingMethod: formatShippingMethodLabel(shippingMethodCode),
+        shippingFee: Number(o.shippingFee) || 0,
+        discountAmount: Number(o.discountAmount) || 0,
+        cancelReason: o.cancelReason || null,
         total: amount,
         totalAmount: amount,
         date: formattedDate,
@@ -412,11 +436,43 @@ export default function App() {
     });
   };
 
+  // Reconcile & deduplicate cart against authoritative live MongoDB products (removes stale IDs & duplicate SKUs)
+  const reconcileCartWithProducts = (cartList, liveProducts) => {
+    if (!Array.isArray(cartList)) return [];
+    if (!Array.isArray(liveProducts) || liveProducts.length === 0) return cartList;
+    const byId = new Map();
+    const bySku = new Map();
+    liveProducts.forEach((p) => {
+      if (p?.id) byId.set(p.id, p);
+      if (p?.sku) bySku.set(String(p.sku).trim().toLowerCase(), p);
+    });
+    const mergedById = new Map();
+    cartList.forEach((item) => {
+      if (!item) return;
+      const live =
+        byId.get(item.id) ||
+        (item.sku ? bySku.get(String(item.sku).trim().toLowerCase()) : null);
+      if (!live) return; // Drop stale/deleted product no longer in DB
+      const maxStock = Math.max(0, Number(live.currentStock ?? item.currentStock ?? 0));
+      const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
+      if (mergedById.has(live.id)) {
+        const prevItem = mergedById.get(live.id);
+        const nextQty = maxStock > 0 ? Math.min(maxStock, Math.max(prevItem.quantity, qty)) : prevItem.quantity;
+        mergedById.set(live.id, { ...live, currentStock: maxStock, quantity: nextQty });
+      } else {
+        const nextQty = maxStock > 0 ? Math.min(maxStock, qty) : qty;
+        mergedById.set(live.id, { ...live, currentStock: maxStock, quantity: nextQty });
+      }
+    });
+    return Array.from(mergedById.values());
+  };
+
   // Persistent shopping cart state
   const [cart, setCart] = useState(() => {
     try {
       const saved = localStorage.getItem('petcare_cart');
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch (e) {
       return [];
     }
@@ -424,7 +480,10 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('petcare_cart', JSON.stringify(cart));
+      const nextJson = JSON.stringify(cart);
+      if (localStorage.getItem('petcare_cart') !== nextJson) {
+        localStorage.setItem('petcare_cart', nextJson);
+      }
     } catch (e) {}
   }, [cart]);
 
@@ -747,6 +806,11 @@ export default function App() {
       const normProducts = normalizeProductList(rawProducts, rawSuppliers || []);
       setProducts(normProducts);
       try { localStorage.setItem('petcare_products', JSON.stringify(normProducts)); } catch (e) {}
+      setCart((prevCart) => {
+        if (!Array.isArray(prevCart) || prevCart.length === 0) return prevCart;
+        const reconciled = reconcileCartWithProducts(prevCart, normProducts);
+        return JSON.stringify(reconciled) === JSON.stringify(prevCart) ? prevCart : reconciled;
+      });
 
       if (rawSuppliers) {
         const normSuppliers = normalizeSupplierList(rawSuppliers, normProducts);
@@ -867,6 +931,7 @@ export default function App() {
         if (samePortal && type === 'SYNC_APPOINTMENTS' && Array.isArray(payload)) setAppointments(normalizeAppointmentList(payload));
         if (samePortal && type === 'SYNC_ORDERS' && Array.isArray(payload)) setOrders(normalizeOrderList(payload));
         if (samePortal && type === 'SYNC_PETS' && Array.isArray(payload)) setPets(normalizePetList(payload));
+        if (samePortal && type === 'SYNC_CART' && Array.isArray(payload)) setCart(payload);
         if (type === 'SYNC_PRODUCTS' && Array.isArray(payload)) setProducts(normalizeProductList(payload));
         if (type === 'SYNC_SERVICES' && Array.isArray(payload)) setServices(normalizeServiceList(payload));
         if (type === 'SYNC_PROMOTIONS' && Array.isArray(payload)) setPromotions(payload);
@@ -883,6 +948,10 @@ export default function App() {
 
     const handleStorageChange = (e) => {
       try {
+        if (e.key === 'petcare_cart') {
+          const parsed = e.newValue ? JSON.parse(e.newValue) : [];
+          if (Array.isArray(parsed)) setCart(parsed);
+        }
         if (e.key === 'petcare_promotions' && e.newValue) setPromotions(JSON.parse(e.newValue));
         if (e.key === 'petcare_audit_logs' && e.newValue) {
           const parsed = JSON.parse(e.newValue);
@@ -1263,6 +1332,31 @@ export default function App() {
     return { success: true };
   };
 
+  const clearPurchasedFromCart = (purchasedItems) => {
+    if (!Array.isArray(purchasedItems) || purchasedItems.length === 0) return;
+    const boughtIds = new Set(purchasedItems.map((i) => i?.id || i?.productId).filter(Boolean));
+    const boughtSkus = new Set(
+      purchasedItems.map((i) => String(i?.sku || '').trim().toLowerCase()).filter(Boolean)
+    );
+    setCart((prev) => {
+      const remaining = prev.filter((item) => {
+        if (boughtIds.has(item.id)) return false;
+        const sku = String(item.sku || '').trim().toLowerCase();
+        if (sku && boughtSkus.has(sku)) return false;
+        return true;
+      });
+      try {
+        localStorage.setItem('petcare_cart', JSON.stringify(remaining));
+      } catch (e) {}
+      try {
+        const ch = new BroadcastChannel('petcare_realtime_sync');
+        ch.postMessage({ type: 'SYNC_CART', payload: remaining, sourcePortal: 'CUSTOMER' });
+        ch.close();
+      } catch (e) {}
+      return remaining;
+    });
+  };
+
   const handleCheckoutOrder = async (cartItems, total, shippingInfo = {}) => {
     const validMongoItems = Array.isArray(cartItems)
       ? cartItems
@@ -1272,22 +1366,39 @@ export default function App() {
 
     if (authToken && validMongoItems.length > 0 && validMongoItems.length === cartItems.length) {
       try {
-        const res = await apiService.createOrder(validMongoItems, authToken);
+        const orderPayload = {
+          items: validMongoItems,
+          paymentMethod: shippingInfo.paymentMethod || 'COD',
+          paymentStatus: shippingInfo.paymentStatus || (shippingInfo.paymentMethod === 'PAYOS' ? 'PAID' : 'UNPAID'),
+          shippingMethod: shippingInfo.shippingMethod || 'STANDARD',
+          shippingFee: Number(shippingInfo.shippingFee) || 0,
+          discountAmount: Number(shippingInfo.discountAmount) || 0,
+          recipientName: shippingInfo.recipientName || currentUser?.fullName || '',
+          recipientPhone: shippingInfo.recipientPhone || currentUser?.phone || '',
+          deliveryAddress: shippingInfo.deliveryAddress || currentUser?.address || '',
+          deliveryNotes: shippingInfo.deliveryNotes || '',
+          payosOrderCode: shippingInfo.payosOrderCode ? String(shippingInfo.payosOrderCode) : null,
+        };
+        const res = await apiService.createOrder(orderPayload, authToken);
         if (res && res._ok && res.order) {
           const createdOrder = normalizeOrderList([
             {
               ...res.order,
-              customerName: shippingInfo.recipientName || currentUser?.fullName || res.order.customer?.fullName || 'Khách mua hàng',
-              phone: shippingInfo.recipientPhone || currentUser?.phone || '',
-              address: shippingInfo.deliveryAddress || '',
+              recipientName: res.order.recipientName || shippingInfo.recipientName || currentUser?.fullName || res.order.customer?.fullName || 'Khách mua hàng',
+              recipientPhone: res.order.recipientPhone || shippingInfo.recipientPhone || currentUser?.phone || '',
+              deliveryAddress: res.order.deliveryAddress || shippingInfo.deliveryAddress || '',
+              paymentMethod: res.order.paymentMethod || shippingInfo.paymentMethod || 'COD',
+              paymentStatus: res.order.paymentStatus || orderPayload.paymentStatus,
+              shippingMethod: res.order.shippingMethod || shippingInfo.shippingMethod || 'STANDARD',
             },
           ])[0];
           const updatedOrders = [createdOrder, ...orders.filter((o) => o.id !== createdOrder.id)];
           setOrders(updatedOrders);
+          clearPurchasedFromCart(cartItems);
           handleAddAuditLog(
             'INVENTORY',
             'Phát sinh đơn hàng Pet Shop',
-            `Đơn #${createdOrder.id.slice(-6)} — ${createdOrder.items} (${Number(createdOrder.total).toLocaleString('vi-VN')}đ).`
+            `Đơn #${createdOrder.id.slice(-6)} (${createdOrder.paymentMethod}) — ${createdOrder.items} (${Number(createdOrder.total).toLocaleString('vi-VN')}đ).`
           );
           await syncLiveDatabase();
           return true;
@@ -1300,21 +1411,31 @@ export default function App() {
     }
 
     // Fallback for unauthenticated guest storefront checkout
+    const fallbackPayMethod = shippingInfo.paymentMethod || 'COD';
+    const fallbackPayStatus =
+      shippingInfo.paymentStatus || (getPaymentMethodCode(fallbackPayMethod) === 'PAYOS' ? 'PAID' : 'UNPAID');
     const newOrder = normalizeOrderList([
       {
         id: shippingInfo.orderId || 'ORD-LIVE-' + Date.now().toString().slice(-6),
         customerId: currentUser?.id || 'u-guest',
         customerName: shippingInfo.recipientName || currentUser?.fullName || 'Khách vãng lai',
+        recipientName: shippingInfo.recipientName || currentUser?.fullName || 'Khách vãng lai',
         phone: shippingInfo.recipientPhone || currentUser?.phone || '',
+        recipientPhone: shippingInfo.recipientPhone || currentUser?.phone || '',
         address: shippingInfo.deliveryAddress || 'TP. Hồ Chí Minh',
-        paymentMethod: shippingInfo.paymentMethod === 'PAYOS' ? 'Thanh Toán Online (payOS)' : 'Tiền Mặt COD',
-        shippingMethod: shippingInfo.shippingMethod === 'EXPRESS' ? 'Hỏa Tốc 2H' : 'Tiêu Chuẩn (1-2 ngày)',
+        deliveryAddress: shippingInfo.deliveryAddress || 'TP. Hồ Chí Minh',
+        paymentMethod: fallbackPayMethod,
+        paymentStatus: fallbackPayStatus,
+        shippingMethod: shippingInfo.shippingMethod || 'STANDARD',
+        shippingFee: Number(shippingInfo.shippingFee) || 0,
+        discountAmount: Number(shippingInfo.discountAmount) || 0,
         notes: shippingInfo.deliveryNotes || '',
+        payosOrderCode: shippingInfo.payosOrderCode ? String(shippingInfo.payosOrderCode) : null,
         rawItems: cartItems.map((i) => ({ productId: i.id, name: i.name, quantity: i.quantity, unitPrice: i.unitPrice })),
         items: cartItems.map((i) => `${i.name} x ${i.quantity}`).join(', '),
         total: Number(total) || 0,
         totalAmount: Number(total) || 0,
-        status: shippingInfo.status || 'PENDING',
+        status: shippingInfo.status || (fallbackPayStatus === 'PAID' ? 'PAID' : 'PENDING'),
         createdAt: new Date().toISOString(),
         date: new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }),
       },
@@ -1330,6 +1451,7 @@ export default function App() {
     const updatedOrders = [newOrder, ...orders];
     setProducts(updatedProducts);
     setOrders(updatedOrders);
+    clearPurchasedFromCart(cartItems);
     broadcastSync('SYNC_PRODUCTS', updatedProducts, 'petcare_products');
     broadcastSync('SYNC_ORDERS', updatedOrders, 'petcare_orders');
     handleAddAuditLog(
@@ -1340,19 +1462,82 @@ export default function App() {
   };
 
   const handleUpdateOrderStatus = async (orderId, nextStatus) => {
-    // Map UI workflow statuses to MongoDB OrderStatus enum (PENDING | PAID | SHIPPED | COMPLETED | CANCELLED)
-    const BACKEND_ORDER_STATUS = { CONFIRMED: 'PAID', DELIVERED: 'COMPLETED', SHIPPING: 'SHIPPED' };
+    // Map UI workflow aliases to MongoDB OrderStatus enum (PENDING | CONFIRMED | PAID | SHIPPED | COMPLETED | CANCELLED)
+    const BACKEND_ORDER_STATUS = { DELIVERED: 'COMPLETED', SHIPPING: 'SHIPPED' };
     const backendStatus = BACKEND_ORDER_STATUS[nextStatus] || nextStatus;
-    if (isMongoObjectId(orderId) && authToken && ['PENDING', 'PAID', 'SHIPPED', 'COMPLETED', 'CANCELLED'].includes(backendStatus)) {
+    if (
+      isMongoObjectId(orderId) &&
+      authToken &&
+      ['PENDING', 'CONFIRMED', 'PAID', 'SHIPPED', 'COMPLETED', 'CANCELLED'].includes(backendStatus)
+    ) {
       try {
         await apiService.updateOrderStatus(orderId, backendStatus, authToken);
       } catch (e) {}
     }
-    const updated = orders.map((o) => (o.id === orderId ? { ...o, status: isMongoObjectId(orderId) ? backendStatus : nextStatus } : o));
+    const updated = orders.map((o) => {
+      if (o.id !== orderId) return o;
+      const resolvedStatus = isMongoObjectId(orderId) ? backendStatus : nextStatus;
+      const resolvedPayStatus =
+        resolvedStatus === 'PAID' || resolvedStatus === 'COMPLETED' || resolvedStatus === 'DELIVERED'
+          ? 'PAID'
+          : o.paymentStatus;
+      return { ...o, status: resolvedStatus, paymentStatus: resolvedPayStatus };
+    });
     setOrders(updated);
     broadcastSync('SYNC_ORDERS', updated, 'petcare_orders');
-    handleAddAuditLog('INVENTORY', 'Cập nhật trạng thái đơn hàng', `Đơn hàng #${String(orderId).slice(-6)} → ${nextStatus}.`);
+    handleAddAuditLog('INVENTORY', 'Cập nhật trạng thái đơn hàng', `Đơn hàng #${String(orderId).slice(-6)} → ${backendStatus}.`);
     await syncLiveDatabase();
+  };
+
+  const handleCancelOrder = async (orderId, reason) => {
+    const cleanReason = String(reason || '').trim();
+    if (cleanReason.length < 3) {
+      toast.warning('Vui lòng nhập lý do hủy đơn hàng (tối thiểu 3 ký tự).', 'Thiếu Lý Do Hủy');
+      return { error: 'Vui lòng nhập lý do hủy đơn hàng.' };
+    }
+
+    const target = orders.find((o) => o.id === orderId);
+    let serverOrder = null;
+
+    if (isMongoObjectId(orderId) && authToken) {
+      try {
+        const res = await apiService.cancelOrder(orderId, cleanReason, authToken);
+        if (res && res._ok === false && res.message) {
+          toast.error(res.message, 'Không Thể Hủy Đơn Hàng');
+          return { error: res.message };
+        }
+        if (res && res.order) {
+          serverOrder = res.order;
+        }
+      } catch (e) {}
+    }
+
+    const fallbackReason = formatLocalCancellationNote({
+      role: currentUser?.role || (portalMode === 'STAFF' ? 'CARE_STAFF' : 'CUSTOMER'),
+      fullName: currentUser?.fullName || (portalMode === 'STAFF' ? 'Nhân viên' : 'Khách hàng'),
+      reason: cleanReason,
+    });
+    const resolvedCancelReason = serverOrder?.cancelReason || fallbackReason;
+
+    const updated = orders.map((o) =>
+      o.id === orderId
+        ? {
+            ...o,
+            status: 'CANCELLED',
+            cancelReason: resolvedCancelReason,
+          }
+        : o
+    );
+    setOrders(updated);
+    broadcastSync('SYNC_ORDERS', updated, 'petcare_orders');
+    handleAddAuditLog(
+      'INVENTORY',
+      'Hủy đơn hàng Pet Shop',
+      `Đã hủy đơn #${String(orderId).slice(-6)}${target?.items ? ` (${target.items})` : ''} — ${resolvedCancelReason}`
+    );
+    await syncLiveDatabase();
+    toast.success('Đã hủy đơn hàng và tự động hoàn lại tồn kho sản phẩm!', 'Hủy Đơn Hàng');
+    return { success: true };
   };
 
   // Customer Reviews & Ratings Handlers (MongoDB + Real-time Sync)
@@ -2226,6 +2411,7 @@ export default function App() {
             onUpdateProfile={handleUpdateProfile}
             profileModalSignal={profileModalSignal}
             onCheckoutOrder={handleCheckoutOrder}
+            onCancelOrder={handleCancelOrder}
             onOpenLogin={() => setShowLoginModal(true)}
             onQuickLogin={(user) => {
               if (!user || user.role !== 'CUSTOMER') return;
@@ -2297,6 +2483,7 @@ export default function App() {
                   onDeletePet={handleDeletePet}
                   users={users}
                   onUpdateOrderStatus={handleUpdateOrderStatus}
+                  onCancelOrder={handleCancelOrder}
                   onRequestRestock={handleRequestRestock}
                 />
               )}

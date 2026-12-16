@@ -487,11 +487,18 @@ async function ensureDefaultOperationalData(prisma) {
         totalAmount += prod.unitPrice * line.qty;
       }
       if (lineItems.length === 0) continue;
+      const isOnlineSeed = o.status === 'PAID' || (o.status !== 'PENDING' && o.daysAgo % 2 === 1);
       await prisma.order.create({
         data: {
           customerId: cust.id,
           totalAmount,
           status: o.status,
+          paymentMethod: isOnlineSeed ? 'PAYOS' : 'COD',
+          paymentStatus: o.status === 'PAID' || o.status === 'COMPLETED' ? 'PAID' : 'UNPAID',
+          shippingMethod: o.daysAgo % 3 === 0 ? 'EXPRESS' : 'STANDARD',
+          recipientName: cust.fullName,
+          recipientPhone: cust.phone || null,
+          deliveryAddress: cust.address || null,
           createdAt: new Date(Date.now() - o.daysAgo * 86400000),
           items: { create: lineItems },
         },

@@ -6,7 +6,14 @@ import {
 } from 'lucide-react';
 import { getPetAvatar, getServiceImage, getProductImage, FALLBACK_IMAGES } from '../mediaAssets';
 import { toast, confirmModal, cancelReasonModal } from './ToastNotification';
-import { parseCancellationNote, STAFF_CANCEL_REASONS } from '../utils/cancellationNote';
+import { parseCancellationNote, STAFF_CANCEL_REASONS, STAFF_ORDER_CANCEL_REASONS } from '../utils/cancellationNote';
+import {
+  getOrderStatusMeta,
+  getPaymentStatusBadge,
+  isCompletedOrderStatus,
+  isOnlinePayment,
+  getOrderSortTimestamp,
+} from '../utils/orderStatus';
 import ServiceOrderHistoryPanel from './ServiceOrderHistoryPanel';
 import ImagePickerField from './ImagePickerField';
 
@@ -35,6 +42,7 @@ export default function CareStaffDashboard({
   onUpdatePet,
   onDeletePet,
   onUpdateOrderStatus,
+  onCancelOrder,
   onRequestRestock
 }) {
   // 1. Appointments state
@@ -152,9 +160,11 @@ export default function CareStaffDashboard({
 
   // Filtered Orders for Quản Lý Đơn Đặt Hàng tab
   const pendingOrdersList = orders.filter(o => o.status === 'PENDING');
+  const confirmedOrdersList = orders.filter(o => o.status === 'CONFIRMED');
+  const paidOrdersList = orders.filter(o => o.status === 'PAID');
   const readyToShipOrdersList = orders.filter(o => o.status === 'CONFIRMED' || o.status === 'PAID' || o.status === 'SHIPPED');
   const shippedOrdersList = orders.filter(o => o.status === 'SHIPPED');
-  const deliveredOrdersList = orders.filter(o => o.status === 'DELIVERED' || o.status === 'COMPLETED');
+  const deliveredOrdersList = orders.filter(o => isCompletedOrderStatus(o.status));
   const cancelledOrdersList = orders.filter(o => o.status === 'CANCELLED');
 
   const filteredManagedOrders = [...orders]
@@ -162,18 +172,18 @@ export default function CareStaffDashboard({
       const matchStatus =
         orderStatusFilter === 'ALL'
           ? true
-          : orderStatusFilter === 'DELIVERED'
-            ? o.status === 'DELIVERED' || o.status === 'COMPLETED'
+          : orderStatusFilter === 'DELIVERED' || orderStatusFilter === 'COMPLETED'
+            ? isCompletedOrderStatus(o.status)
             : orderStatusFilter === 'READY'
               ? o.status === 'CONFIRMED' || o.status === 'PAID' || o.status === 'SHIPPED'
               : o.status === orderStatusFilter;
-      const pm = (o.paymentMethod || '').toLowerCase();
+      const online = isOnlinePayment(o.paymentMethod);
       const matchPay =
         orderPaymentFilter === 'ALL'
           ? true
           : orderPaymentFilter === 'ONLINE'
-            ? pm.includes('online') || pm.includes('payos') || pm.includes('vietqr') || pm.includes('chuyển khoản')
-            : pm.includes('cod') || pm.includes('tiền mặt');
+            ? online
+            : !online;
       const q = orderSearch.trim().toLowerCase();
       const matchQ =
         !q ||
@@ -185,11 +195,11 @@ export default function CareStaffDashboard({
       return matchStatus && matchPay && matchQ;
     })
     .sort((a, b) => {
-      const rank = { PENDING: 0, PAID: 1, CONFIRMED: 2, SHIPPED: 2, DELIVERED: 3, COMPLETED: 3, CANCELLED: 4 };
+      const rank = { PENDING: 0, PAID: 1, CONFIRMED: 1, SHIPPED: 2, DELIVERED: 3, COMPLETED: 3, CANCELLED: 4 };
       const ra = rank[a.status] ?? 5;
       const rb = rank[b.status] ?? 5;
       if (ra !== rb) return ra - rb;
-      return String(b.date || '').localeCompare(String(a.date || ''));
+      return getOrderSortTimestamp(b) - getOrderSortTimestamp(a) || String(b.date || '').localeCompare(String(a.date || ''));
     });
 
   // Handlers
@@ -500,7 +510,8 @@ export default function CareStaffDashboard({
                 {[
                   { id: 'ALL', label: `Tất cả (${orders.length})` },
                   { id: 'PENDING', label: `Chờ xác nhận (${pendingOrdersList.length})` },
-                  { id: 'PAID', label: `Đã thanh toán (${orders.filter(o => o.status === 'PAID').length})` },
+                  { id: 'CONFIRMED', label: `Đã xác nhận (${confirmedOrdersList.length})` },
+                  { id: 'PAID', label: `Đã thanh toán (${paidOrdersList.length})` },
                   { id: 'SHIPPED', label: `Đang giao (${shippedOrdersList.length})` },
                   { id: 'DELIVERED', label: `Đã giao hàng (${deliveredOrdersList.length})` },
                   { id: 'CANCELLED', label: `Đã hủy (${cancelledOrdersList.length})` },
@@ -558,7 +569,11 @@ export default function CareStaffDashboard({
                       </td>
                     </tr>
                   ) : (
-                    filteredManagedOrders.map(order => (
+                    filteredManagedOrders.map(order => {
+                      const statusMeta = getOrderStatusMeta(order.status);
+                      const payBadge = getPaymentStatusBadge(order);
+                      const online = isOnlinePayment(order.paymentMethod);
+                      return (
                       <tr key={order.id} style={{ background: order.status === 'PENDING' ? '#fffbeb' : 'transparent' }}>
                         <td style={{ whiteSpace: 'nowrap' }}>
                           <strong style={{ color: '#0f172a' }}>{order.id}</strong>
@@ -576,11 +591,14 @@ export default function CareStaffDashboard({
                         </td>
                         <td style={{ maxWidth: 280, fontSize: '0.83rem', color: '#1e293b', lineHeight: 1.45 }}>{order.items}</td>
                         <td style={{ whiteSpace: 'nowrap' }}>
-                          <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#0369a1', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <div style={{ fontSize: '0.76rem', fontWeight: 700, color: online ? '#4338ca' : '#0369a1', display: 'flex', alignItems: 'center', gap: '5px' }}>
                             <CreditCard size={12} /> {order.paymentMethod || 'Tiền Mặt COD'}
+                            <span style={{ fontSize: '0.66rem', fontWeight: 700, padding: '1px 6px', borderRadius: '999px', background: payBadge.bg, color: payBadge.color }}>
+                              {payBadge.label}
+                            </span>
                           </div>
                           <div style={{ fontSize: '0.73rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                            <Truck size={12} /> {order.shippingMethod || 'Tiêu Chuẩn'}
+                            <Truck size={12} /> {order.shippingMethod || 'Giao Tiêu Chuẩn'}
                           </div>
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>
@@ -589,26 +607,8 @@ export default function CareStaffDashboard({
                           </strong>
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>
-                          <span className={`badge ${
-                            order.status === 'PENDING'
-                              ? 'badge-pending'
-                              : order.status === 'CONFIRMED' || order.status === 'SHIPPED'
-                                ? 'badge-info'
-                                : order.status === 'CANCELLED'
-                                  ? 'badge-danger'
-                                  : 'badge-success'
-                          }`}>
-                            {order.status === 'PENDING'
-                              ? 'Chờ xác nhận'
-                              : order.status === 'CONFIRMED'
-                                ? 'Đã xác nhận'
-                                : order.status === 'PAID'
-                                  ? 'Đã thanh toán'
-                                  : order.status === 'SHIPPED'
-                                    ? 'Đang giao hàng'
-                                    : order.status === 'CANCELLED'
-                                      ? 'Đã hủy'
-                                      : 'Đã giao hàng'}
+                          <span className={`badge ${statusMeta.badge}`}>
+                            {statusMeta.label}
                           </span>
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>
@@ -630,14 +630,24 @@ export default function CareStaffDashboard({
                                 className="btn btn-danger"
                                 style={{ padding: '0.36rem 0.58rem', fontSize: '0.75rem' }}
                                 onClick={async () => {
-                                  const ok = await confirmModal(
-                                    `Xác nhận hủy đơn hàng ${order.id} của khách "${order.customerName}"?`,
+                                  const reason = await cancelReasonModal(
+                                    `Xác nhận hủy đơn hàng #${String(order.id).slice(-6)} của khách "${order.customerName}"? Tồn kho sản phẩm sẽ được hoàn lại tự động.`,
                                     'Xác Nhận Hủy Đơn Hàng',
-                                    { type: 'danger', confirmText: 'Hủy Đơn', cancelText: 'Giữ Lại' }
+                                    {
+                                      actorTag: '🛡️ Hủy từ phía Nhân viên',
+                                      label: 'Lý do hủy đơn hàng (bắt buộc) *',
+                                      placeholder: 'Nhập lý do hủy đơn để lưu lịch sử đối soát...',
+                                      suggestions: STAFF_ORDER_CANCEL_REASONS,
+                                      confirmText: 'Xác Nhận Hủy Đơn',
+                                      cancelText: 'Giữ Lại',
+                                    }
                                   );
-                                  if (ok) {
-                                    onUpdateOrderStatus(order.id, 'CANCELLED');
-                                    toast.info(`Đã hủy đơn hàng ${order.id}.`, 'Quản Lý Đơn Đặt Hàng');
+                                  if (reason) {
+                                    if (onCancelOrder) {
+                                      onCancelOrder(order.id, reason);
+                                    } else {
+                                      onUpdateOrderStatus(order.id, 'CANCELLED');
+                                    }
                                   }
                                 }}
                                 title="Hủy đơn hàng"
@@ -645,26 +655,86 @@ export default function CareStaffDashboard({
                                 <X size={13} /> Hủy
                               </button>
                             </div>
-                          ) : (order.status === 'CONFIRMED' || order.status === 'PAID' || order.status === 'SHIPPED') && onUpdateOrderStatus ? (
+                          ) : (order.status === 'CONFIRMED' || order.status === 'PAID') && onUpdateOrderStatus ? (
+                            <div style={{ display: 'flex', gap: '0.35rem' }}>
+                              <button
+                                type="button"
+                                className="btn btn-coral"
+                                style={{ padding: '0.36rem 0.72rem', fontSize: '0.76rem' }}
+                                onClick={() => {
+                                  onUpdateOrderStatus(order.id, 'SHIPPED');
+                                  toast.success(`Đã bàn giao đơn ${order.id} sang Đang giao hàng!`, 'Quản Lý Đơn Đặt Hàng');
+                                }}
+                              >
+                                <Truck size={13} /> Giao Hàng
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-danger"
+                                style={{ padding: '0.36rem 0.58rem', fontSize: '0.75rem' }}
+                                onClick={async () => {
+                                  const reason = await cancelReasonModal(
+                                    `Xác nhận hủy đơn hàng #${String(order.id).slice(-6)} của khách "${order.customerName}"${order.status === 'PAID' ? ' (Đơn đã thanh toán Online — hãy đảm bảo đã đối soát hoàn tiền)' : ''}? Tồn kho sẽ được hoàn lại tự động.`,
+                                    'Xác Nhận Hủy Đơn Hàng',
+                                    {
+                                      actorTag: '🛡️ Hủy từ phía Nhân viên',
+                                      label: 'Lý do hủy đơn hàng (bắt buộc) *',
+                                      placeholder: 'Nhập lý do hủy đơn / ghi chú đối soát hoàn tiền...',
+                                      suggestions: STAFF_ORDER_CANCEL_REASONS,
+                                      confirmText: 'Xác Nhận Hủy Đơn',
+                                      cancelText: 'Giữ Lại',
+                                    }
+                                  );
+                                  if (reason) {
+                                    if (onCancelOrder) {
+                                      onCancelOrder(order.id, reason);
+                                    } else {
+                                      onUpdateOrderStatus(order.id, 'CANCELLED');
+                                    }
+                                  }
+                                }}
+                                title="Hủy đơn hàng"
+                              >
+                                <X size={13} />
+                              </button>
+                            </div>
+                          ) : order.status === 'SHIPPED' && onUpdateOrderStatus ? (
                             <button
                               type="button"
-                              className="btn btn-primary"
+                              className="btn btn-emerald"
                               style={{ padding: '0.36rem 0.72rem', fontSize: '0.76rem' }}
                               onClick={() => {
-                                onUpdateOrderStatus(order.id, 'DELIVERED');
-                                toast.success(`Đã cập nhật đơn ${order.id} sang Đã giao hàng!`, 'Quản Lý Đơn Đặt Hàng');
+                                onUpdateOrderStatus(order.id, 'COMPLETED');
+                                toast.success(`Đã hoàn tất giao đơn hàng ${order.id}!`, 'Quản Lý Đơn Đặt Hàng');
                               }}
                             >
-                              <Truck size={13} /> Đã Giao Hàng
+                              <CheckCircle2 size={13} /> Đã Giao Hàng
                             </button>
-                          ) : order.status === 'CANCELLED' ? (
-                            <span style={{ fontSize: '0.76rem', color: '#dc2626', fontWeight: 600 }}>Đã hủy</span>
-                          ) : (
+                          ) : order.status === 'CANCELLED' ? (() => {
+                            const cancelInfo = parseCancellationNote(order);
+                            return (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', whiteSpace: 'normal', maxWidth: 200 }}>
+                                <span style={{ fontSize: '0.72rem', color: cancelInfo.actorType === 'CUSTOMER' ? '#b45309' : '#dc2626', fontWeight: 700 }}>
+                                  {cancelInfo.actorType === 'CUSTOMER'
+                                    ? `👤 Khách hàng hủy${cancelInfo.actorName ? ` • ${cancelInfo.actorName}` : ''}`
+                                    : cancelInfo.actorType === 'ADMIN' || cancelInfo.actorType === 'STAFF'
+                                      ? `🛡️ ${cancelInfo.actorBadge}${cancelInfo.actorName ? ` • ${cancelInfo.actorName}` : ''}`
+                                      : 'Đã hủy'}
+                                </span>
+                                {cancelInfo.hasReason && (
+                                  <span style={{ fontSize: '0.71rem', color: '#64748b', lineHeight: 1.35 }}>
+                                    Lý do: {cancelInfo.reason}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })() : (
                             <span style={{ fontSize: '0.76rem', color: '#059669', fontWeight: 700 }}>✓ Hoàn tất</span>
                           )}
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>

@@ -57,6 +57,7 @@ router.delete('/suppliers/:id', authenticateToken, authorizeRoles('WAREHOUSE_STA
 router.post('/orders', authenticateToken, orderController.createOrder);
 router.get('/orders', authenticateToken, orderController.getOrders);
 router.put('/orders/:id/status', authenticateToken, authorizeRoles('CARE_STAFF', 'WAREHOUSE_STAFF', 'ADMIN'), orderController.updateOrderStatus);
+router.put('/orders/:id/cancel', authenticateToken, orderController.cancelOrder);
 router.post('/payment/payos/create', paymentController.createPayOSPayment);
 router.get('/payment/payos/status/:orderCode', paymentController.getPayOSPaymentStatus);
 router.post('/payment/payos/cancel/:orderCode', paymentController.cancelPayOSPayment);

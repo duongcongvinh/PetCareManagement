@@ -8,25 +8,31 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('🌱 Starting Database Seeding...');
 
-  // Dọn dẹp dữ liệu cũ (giữ nguyên User để không mất tài khoản tự tạo)
-  await prisma.reorderProposal.deleteMany();
-  await prisma.stockTransaction.deleteMany();
-  await prisma.orderItem.deleteMany();
-  await prisma.order.deleteMany();
-  await prisma.appointment.deleteMany();
-  await prisma.product.deleteMany();
-  await prisma.supplier.deleteMany();
-  await prisma.serviceCatalog.deleteMany();
-  await prisma.pet.deleteMany();
-
-  // 1. Services (24 dịch vụ thuộc 3 chuyên mục chuẩn từ defaultServices.js)
-  const createdServices = [];
-  for (const item of DEFAULT_SERVICES) {
-    const { legacyNames, ...serviceData } = item;
-    const created = await prisma.serviceCatalog.create({ data: serviceData });
-    createdServices.push(created);
+  // Chỉ xóa dữ liệu cũ khi chạy tường minh với FORCE_RESET_SEED=true (tránh mất dữ liệu khách/đơn hàng khi restart)
+  if (process.env.FORCE_RESET_SEED === 'true') {
+    console.log('⚠️ FORCE_RESET_SEED=true: Dọn dẹp dữ liệu cũ (giữ nguyên User)...');
+    await prisma.reorderProposal.deleteMany();
+    await prisma.stockTransaction.deleteMany();
+    await prisma.orderItem.deleteMany();
+    await prisma.order.deleteMany();
+    await prisma.appointment.deleteMany();
+    await prisma.product.deleteMany();
+    await prisma.supplier.deleteMany();
+    await prisma.serviceCatalog.deleteMany();
+    await prisma.pet.deleteMany();
   }
-  console.log(`✅ Services seeded (${createdServices.length} services across 3 categories)`);
+
+  // 1. Services (đồng bộ an toàn danh mục chuẩn từ defaultServices.js)
+  const existingServices = await prisma.serviceCatalog.findMany();
+  const createdServices = [...existingServices];
+  if (existingServices.length === 0) {
+    for (const item of DEFAULT_SERVICES) {
+      const { legacyNames, ...serviceData } = item;
+      const created = await prisma.serviceCatalog.create({ data: serviceData });
+      createdServices.push(created);
+    }
+  }
+  console.log(`✅ Services synced (${createdServices.length} services across 3 categories)`);
 
   // 2. Users, Suppliers, Products & Pets (đồng bộ tập dữ liệu vận hành mở rộng)
   const opRes = await ensureDefaultOperationalData(prisma);

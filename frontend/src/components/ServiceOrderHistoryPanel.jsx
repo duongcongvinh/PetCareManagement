@@ -5,16 +5,14 @@ import {
 } from 'lucide-react';
 import { toast } from './ToastNotification';
 import { parseCancellationNote } from '../utils/cancellationNote';
-
-const ORDER_STATUS_META = {
-  DELIVERED: { label: 'Đã giao hàng', badge: 'badge-success' },
-  COMPLETED: { label: 'Hoàn thành', badge: 'badge-success' },
-  PAID: { label: 'Đã thanh toán', badge: 'badge-success' },
-  CONFIRMED: { label: 'Đã xác nhận', badge: 'badge-info' },
-  SHIPPED: { label: 'Đang giao hàng', badge: 'badge-info' },
-  PENDING: { label: 'Chờ xác nhận', badge: 'badge-pending' },
-  CANCELLED: { label: 'Đã hủy', badge: 'badge-danger' },
-};
+import {
+  ORDER_STATUS_META,
+  getOrderStatusMeta,
+  getPaymentStatusBadge,
+  isCompletedOrderStatus,
+  isOnlinePayment,
+  getOrderSortTimestamp,
+} from '../utils/orderStatus';
 
 const APP_STATUS_META = {
   COMPLETED: { label: 'Hoàn thành', badge: 'badge-success' },
@@ -121,14 +119,19 @@ export default function ServiceOrderHistoryPanel({
     const q = orderQuery.trim().toLowerCase();
     return [...orders]
       .filter((o) => {
-        const matchStatus = orderStatusFilter === 'ALL' ? true : o.status === orderStatusFilter;
-        const pm = (o.paymentMethod || '').toLowerCase();
+        const matchStatus =
+          orderStatusFilter === 'ALL'
+            ? true
+            : orderStatusFilter === 'COMPLETED' || orderStatusFilter === 'DELIVERED'
+              ? isCompletedOrderStatus(o.status)
+              : o.status === orderStatusFilter;
+        const online = isOnlinePayment(o.paymentMethod);
         const matchPayment =
           paymentFilter === 'ALL'
             ? true
             : paymentFilter === 'ONLINE'
-              ? pm.includes('online') || pm.includes('payos') || pm.includes('vietqr') || pm.includes('chuyển khoản')
-              : pm.includes('cod') || pm.includes('tiền mặt');
+              ? online
+              : !online;
         const matchQ =
           !q ||
           (o.id || '').toLowerCase().includes(q) ||
@@ -138,7 +141,7 @@ export default function ServiceOrderHistoryPanel({
           (o.items || '').toLowerCase().includes(q);
         return matchStatus && matchPayment && matchQ;
       })
-      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+      .sort((a, b) => getOrderSortTimestamp(b) - getOrderSortTimestamp(a) || String(b.date || '').localeCompare(String(a.date || '')));
   }, [orders, orderQuery, orderStatusFilter, paymentFilter]);
 
   const handleExportCSV = () => {
@@ -529,10 +532,11 @@ export default function ServiceOrderHistoryPanel({
                   onChange={(e) => setOrderStatusFilter(e.target.value)}
                 >
                   <option value="ALL">Tất cả trạng thái ({orders.length})</option>
-                  <option value="DELIVERED">Đã giao hàng ({orders.filter(o => o.status === 'DELIVERED').length})</option>
-                  <option value="PAID">Đã thanh toán ({orders.filter(o => o.status === 'PAID').length})</option>
-                  <option value="CONFIRMED">Đã xác nhận ({orders.filter(o => o.status === 'CONFIRMED').length})</option>
                   <option value="PENDING">Chờ xác nhận ({orders.filter(o => o.status === 'PENDING').length})</option>
+                  <option value="CONFIRMED">Đã xác nhận ({orders.filter(o => o.status === 'CONFIRMED').length})</option>
+                  <option value="PAID">Đã thanh toán ({orders.filter(o => o.status === 'PAID').length})</option>
+                  <option value="SHIPPED">Đang giao hàng ({orders.filter(o => o.status === 'SHIPPED').length})</option>
+                  <option value="COMPLETED">Đã giao hàng ({orders.filter(o => isCompletedOrderStatus(o.status)).length})</option>
                   <option value="CANCELLED">Đã hủy ({orders.filter(o => o.status === 'CANCELLED').length})</option>
                 </select>
 
@@ -571,7 +575,9 @@ export default function ServiceOrderHistoryPanel({
                     </tr>
                   ) : (
                     filteredOrders.map((order) => {
-                      const st = ORDER_STATUS_META[order.status] || { label: order.status, badge: 'badge-info' };
+                      const st = getOrderStatusMeta(order.status);
+                      const payBadge = getPaymentStatusBadge(order);
+                      const online = isOnlinePayment(order.paymentMethod);
                       return (
                         <tr key={order.id}>
                           <td style={{ whiteSpace: 'nowrap' }}>
@@ -592,8 +598,11 @@ export default function ServiceOrderHistoryPanel({
                             {order.items}
                           </td>
                           <td style={{ whiteSpace: 'nowrap' }}>
-                            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#0369a1', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: online ? '#4338ca' : '#0369a1', display: 'flex', alignItems: 'center', gap: '5px' }}>
                               <CreditCard size={12} /> {order.paymentMethod || 'Tiền Mặt COD'}
+                              <span style={{ fontSize: '0.66rem', fontWeight: 700, padding: '1px 6px', borderRadius: '999px', background: payBadge.bg, color: payBadge.color }}>
+                                {payBadge.label}
+                              </span>
                             </div>
                             <div style={{ fontSize: '0.73rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
                               <Truck size={12} /> {order.shippingMethod || 'Giao Tiêu Chuẩn'}
@@ -604,6 +613,17 @@ export default function ServiceOrderHistoryPanel({
                           </td>
                           <td style={{ whiteSpace: 'nowrap' }}>
                             <span className={`badge ${st.badge}`}>{st.label}</span>
+                            {order.status === 'CANCELLED' && (() => {
+                              const cancelInfo = parseCancellationNote(order);
+                              return cancelInfo.hasReason ? (
+                                <div style={{ fontSize: '0.71rem', color: '#64748b', marginTop: '4px', whiteSpace: 'normal', maxWidth: 190, lineHeight: 1.35 }}>
+                                  <strong style={{ color: cancelInfo.actorType === 'CUSTOMER' ? '#b45309' : '#b91c1c' }}>
+                                    {cancelInfo.actorBadge}:
+                                  </strong>{' '}
+                                  {cancelInfo.reason}
+                                </div>
+                              ) : null;
+                            })()}
                           </td>
                           {onUpdateOrderStatus && (
                             <td style={{ whiteSpace: 'nowrap' }}>
@@ -622,14 +642,26 @@ export default function ServiceOrderHistoryPanel({
                               ) : order.status === 'CONFIRMED' || order.status === 'PAID' ? (
                                 <button
                                   type="button"
+                                  className="btn btn-coral"
+                                  style={{ padding: '0.34rem 0.68rem', fontSize: '0.76rem' }}
+                                  onClick={() => {
+                                    onUpdateOrderStatus(order.id, 'SHIPPED');
+                                    toast.success(`Đã chuyển đơn ${order.id} sang Đang giao hàng!`, 'Vận Chuyển');
+                                  }}
+                                >
+                                  <Truck size={13} /> Giao Hàng
+                                </button>
+                              ) : order.status === 'SHIPPED' ? (
+                                <button
+                                  type="button"
                                   className="btn btn-secondary"
                                   style={{ padding: '0.34rem 0.68rem', fontSize: '0.76rem', color: '#059669', borderColor: '#a7f3d0', background: '#ecfdf5' }}
                                   onClick={() => {
-                                    onUpdateOrderStatus(order.id, 'DELIVERED');
+                                    onUpdateOrderStatus(order.id, 'COMPLETED');
                                     toast.success(`Đã cập nhật đơn ${order.id} sang Đã giao hàng!`, 'Hoàn Tất Đơn');
                                   }}
                                 >
-                                  <Truck size={13} /> Đã Giao
+                                  <CheckCircle2 size={13} /> Đã Giao
                                 </button>
                               ) : order.status === 'CANCELLED' ? (
                                 <span style={{ fontSize: '0.75rem', color: '#dc2626', fontWeight: 600 }}>Đã hủy</span>

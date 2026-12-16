@@ -2,10 +2,33 @@ const orderService = require('../services/orderService');
 
 const createOrder = async (req, res) => {
   try {
-    const { items } = req.body;
+    const {
+      items,
+      paymentMethod,
+      paymentStatus,
+      shippingMethod,
+      shippingFee,
+      discountAmount,
+      recipientName,
+      recipientPhone,
+      deliveryAddress,
+      deliveryNotes,
+      payosOrderCode,
+    } = req.body || {};
     const customerId = req.user.id;
 
-    const order = await orderService.createNewOrder(items, customerId);
+    const order = await orderService.createNewOrder(items, customerId, {
+      paymentMethod,
+      paymentStatus,
+      shippingMethod,
+      shippingFee,
+      discountAmount,
+      recipientName,
+      recipientPhone,
+      deliveryAddress,
+      deliveryNotes,
+      payosOrderCode,
+    });
     return res.status(201).json({
       message: 'Đặt hàng thành công và kho đã được cập nhật!',
       order,
@@ -34,8 +57,22 @@ const updateOrderStatus = async (req, res) => {
   }
 };
 
+const cancelOrder = async (req, res) => {
+  try {
+    const reason = req.body?.reason ?? req.body?.cancelReason;
+    const cancelled = await orderService.cancelOrder(req.params.id, req.user, reason);
+    return res.json({
+      message: 'Đã hủy đơn hàng và hoàn lại tồn kho sản phẩm!',
+      order: cancelled,
+    });
+  } catch (error) {
+    return res.status(400).json({ message: error.message || 'Không thể hủy đơn hàng.' });
+  }
+};
+
 module.exports = {
   createOrder,
   getOrders,
   updateOrderStatus,
+  cancelOrder,
 };

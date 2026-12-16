@@ -234,6 +234,7 @@ body {
 .badge-success { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
 .badge-danger { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
 .badge-info { background: #f0f9ff; color: #0284c7; border: 1px solid #bae6fd; }
+.badge-paid { background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; }
 
 /* Tables in Light Theme */
 .table-container { width: 100%; overflow-x: auto; }

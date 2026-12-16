@@ -32,6 +32,7 @@ enum StockTxType {
 
 enum OrderStatus {
   PENDING
+  CONFIRMED
   PAID
   SHIPPED
   COMPLETED
@@ -173,15 +174,26 @@ model StockTransaction {
 }
 
 model Order {
-  id          String      @id @default(auto()) @map("_id") @db.ObjectId
-  customerId  String      @db.ObjectId
-  customer    User        @relation(fields: [customerId], references: [id])
-  totalAmount Float
-  status      OrderStatus @default(PENDING)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id              String      @id @default(auto()) @map("_id") @db.ObjectId
+  customerId      String      @db.ObjectId
+  customer        User        @relation(fields: [customerId], references: [id])
+  totalAmount     Float
+  status          OrderStatus @default(PENDING)
+  paymentMethod   String?     @default("COD")        // "COD" | "PAYOS"
+  paymentStatus   String?     @default("UNPAID")     // "UNPAID" | "PAID"
+  shippingMethod  String?     @default("STANDARD")   // "STANDARD" | "EXPRESS"
+  shippingFee     Float?      @default(0)
+  discountAmount  Float?      @default(0)
+  recipientName   String?
+  recipientPhone  String?
+  deliveryAddress String?
+  deliveryNotes   String?
+  payosOrderCode  String?
+  cancelReason    String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
 
-  items       OrderItem[]
+  items           OrderItem[]
 }
 
 model OrderItem {

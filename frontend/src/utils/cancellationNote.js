@@ -14,6 +14,20 @@ export const STAFF_CANCEL_REASONS = [
   'Thú cưng chưa đủ điều kiện sức khỏe để thực hiện',
 ];
 
+export const CUSTOMER_ORDER_CANCEL_REASONS = [
+  'Đổi ý không muốn mua sản phẩm này nữa',
+  'Muốn thay đổi sản phẩm hoặc số lượng đặt mua',
+  'Nhập nhầm địa chỉ hoặc số điện thoại nhận hàng',
+  'Muốn đổi sang phương thức thanh toán khác',
+];
+
+export const STAFF_ORDER_CANCEL_REASONS = [
+  'Khách hàng gọi điện / nhắn tin yêu cầu hủy đơn',
+  'Không liên hệ được với khách hàng để xác nhận đơn',
+  'Sản phẩm tạm hết hàng hoặc lỗi đóng gói tại kho',
+  'Đã đối soát hoàn tiền theo yêu cầu khách hàng',
+];
+
 export function formatLocalCancellationNote({ role, fullName, reason }) {
   const cleanReason = String(reason || '').trim();
   const cleanName = String(fullName || '').trim();
@@ -27,7 +41,7 @@ export function formatLocalCancellationNote({ role, fullName, reason }) {
 }
 
 export function parseCancellationNote(app) {
-  const rawSummary = String(app?.careSummary || '').trim();
+  const rawSummary = String(app?.cancelReason || app?.careSummary || '').trim();
   const rawNotes = String(app?.notes || '').trim();
 
   // Định dạng chuẩn: "[Khách hàng hủy - Tên] Lý do: ..." hoặc "[Nhân viên hủy - Tên] Lý do: ..."

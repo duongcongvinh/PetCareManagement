@@ -302,10 +302,11 @@ const APPOINTMENT_STATUS_LABELS = {
 
 const ORDER_STATUS_LABELS = {
   PENDING: 'Chờ xác nhận',
-  PAID: 'Đã thanh toán',
   CONFIRMED: 'Đã xác nhận',
-  SHIPPED: 'Đang giao',
-  COMPLETED: 'Hoàn tất',
+  PAID: 'Đã thanh toán',
+  SHIPPED: 'Đang giao hàng',
+  COMPLETED: 'Đã giao hàng',
+  DELIVERED: 'Đã giao hàng',
   CANCELLED: 'Đã hủy',
 };
 

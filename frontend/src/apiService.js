@@ -306,11 +306,14 @@ export const apiService = {
     return parseResponse(res);
   },
 
-  createOrder: async (items, token) => {
+  createOrder: async (orderPayloadOrItems, token) => {
+    const payload = Array.isArray(orderPayloadOrItems)
+      ? { items: orderPayloadOrItems }
+      : orderPayloadOrItems;
     const res = await fetch(`${API_BASE_URL}/orders`, {
       method: 'POST',
       headers: getHeaders(token),
-      body: JSON.stringify({ items })
+      body: JSON.stringify(payload)
     });
     return parseResponse(res);
   },
@@ -320,6 +323,15 @@ export const apiService = {
       method: 'PUT',
       headers: getHeaders(token),
       body: JSON.stringify({ status })
+    });
+    return parseResponse(res);
+  },
+
+  cancelOrder: async (id, reason, token) => {
+    const res = await fetch(`${API_BASE_URL}/orders/${id}/cancel`, {
+      method: 'PUT',
+      headers: getHeaders(token),
+      body: JSON.stringify({ reason: String(reason || '').trim() })
     });
     return parseResponse(res);
   },

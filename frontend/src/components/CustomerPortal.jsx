@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import BrandLogo from './BrandLogo';
 import HomeLandingPage from './HomeLandingPage';
 import AboutUsSection from './AboutUsSection';
@@ -13,7 +13,14 @@ import {
   Gift, RotateCcw, Flame, Activity
 } from 'lucide-react';
 import { toast, confirmModal, cancelReasonModal } from './ToastNotification';
-import { parseCancellationNote, CUSTOMER_CANCEL_REASONS } from '../utils/cancellationNote';
+import { parseCancellationNote, CUSTOMER_CANCEL_REASONS, CUSTOMER_ORDER_CANCEL_REASONS } from '../utils/cancellationNote';
+import {
+  getOrderStatusMeta,
+  getPaymentStatusBadge,
+  isCompletedOrderStatus,
+  isOnlinePayment,
+  getOrderSortTimestamp,
+} from '../utils/orderStatus';
 import { CONTACT_INFO, openZaloQrModal } from '../contactConfig';
 import { HERO_IMAGES, FALLBACK_IMAGES, getPetAvatar, getServiceImage, getProductImage, getProductFallbackImage } from '../mediaAssets';
 
@@ -380,6 +387,7 @@ export default function CustomerPortal({
   onUpdateProfile,
   profileModalSignal = 0,
   onCheckoutOrder,
+  onCancelOrder,
   onOpenLogin,
   onQuickLogin
 }) {
@@ -661,7 +669,7 @@ export default function CustomerPortal({
   const myOrders = currentUser
     ? orders
         .filter(o => matchesCurrentUser(o.customerId, o.customerName, o.phone))
-        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+        .sort((a, b) => getOrderSortTimestamp(b) - getOrderSortTimestamp(a) || String(b.date || '').localeCompare(String(a.date || '')))
     : [];
 
   const filteredMyAppointments = myAppointments.filter((app) => {
@@ -676,13 +684,19 @@ export default function CustomerPortal({
   });
 
   const filteredMyOrders = myOrders.filter((order) => {
-    const matchStatus = historyOrderStatus === 'ALL' ? true : order.status === historyOrderStatus;
+    const matchStatus =
+      historyOrderStatus === 'ALL'
+        ? true
+        : historyOrderStatus === 'COMPLETED'
+          ? isCompletedOrderStatus(order.status)
+          : order.status === historyOrderStatus;
     const q = historyOrderQuery.trim().toLowerCase();
     const matchQ =
       !q ||
       (order.id || '').toLowerCase().includes(q) ||
       (order.items || '').toLowerCase().includes(q) ||
-      (order.paymentMethod || '').toLowerCase().includes(q);
+      (order.paymentMethod || '').toLowerCase().includes(q) ||
+      (order.shippingMethod || '').toLowerCase().includes(q);
     return matchStatus && matchQ;
   });
 
@@ -901,14 +915,26 @@ export default function CustomerPortal({
       if (onOpenLogin) onOpenLogin();
       return false;
     }
-    const existing = cart.find(item => item.id === product.id);
+    const liveSku = String(liveProduct?.sku || product?.sku || '').trim().toLowerCase();
+    const existing = cart.find(
+      (item) =>
+        item.id === liveProduct.id ||
+        item.id === product.id ||
+        (liveSku && String(item.sku || '').trim().toLowerCase() === liveSku)
+    );
     if (existing) {
       const targetQty = replaceQuantity ? parsedQty : existing.quantity + parsedQty;
       if (targetQty > liveStock) {
         toast.warning(`Số lượng mua vượt quá tồn kho hiện có (${liveStock} sản phẩm).`, 'Tồn Kho Giới Hạn');
         return false;
       }
-      setCart(cart.map(item => item.id === product.id ? { ...item, currentStock: liveStock, quantity: targetQty } : item));
+      setCart(
+        cart.map((item) =>
+          item.id === existing.id
+            ? { ...liveProduct, currentStock: liveStock, quantity: targetQty }
+            : item
+        )
+      );
     } else {
       if (parsedQty > liveStock) {
         toast.warning(`Số lượng mua (${parsedQty}) vượt quá tồn kho hiện có (${liveStock} sản phẩm).`, 'Tồn Kho Giới Hạn');
@@ -917,10 +943,11 @@ export default function CustomerPortal({
       setCart([...cart, { ...liveProduct, currentStock: liveStock, quantity: parsedQty }]);
     }
 
+    const activeItemId = liveProduct.id || product.id;
     if (selectOnly) {
-      setSelectedCartIds([product.id]);
+      setSelectedCartIds([activeItemId]);
     } else {
-      setSelectedCartIds(prev => (prev.includes(product.id) ? prev : [...prev, product.id]));
+      setSelectedCartIds(prev => (prev.includes(activeItemId) ? prev : [...prev, activeItemId]));
     }
 
     if (!silentToast) {
@@ -1139,32 +1166,70 @@ export default function CustomerPortal({
     }
   };
 
+  // Khóa đồng bộ chống gọi tạo đơn 2 lần (do PayOS SDK onSuccess + polling 3s + returnUrl hoặc double-click COD)
+  const finalizingOrderKeysRef = useRef(new Set());
+
   const finalizeOrderSuccess = async (receiptSummary, { paidViaPayOS = false } = {}) => {
+    if (!receiptSummary) return;
+    const lockKey = receiptSummary.payosOrderCode
+      ? `PAYOS:${receiptSummary.payosOrderCode}`
+      : `ORDER:${receiptSummary.orderId || 'pending'}`;
+    if (finalizingOrderKeysRef.current.has(lockKey)) {
+      return;
+    }
+    finalizingOrderKeysRef.current.add(lockKey);
+
+    // Đóng khung PayOS ngay lập tức để ngắt bộ polling 3 giây song song
+    if (paidViaPayOS) {
+      setPayosEmbedded(null);
+      try { localStorage.removeItem('petcare_pending_payos'); } catch (e) {}
+    }
+
     const finalReceipt = {
       ...receiptSummary,
-      paymentStatus: paidViaPayOS ? 'PAID' : 'PENDING',
+      paymentStatus: paidViaPayOS ? 'PAID' : 'UNPAID',
     };
 
-    const checkoutOk = await onCheckoutOrder(finalReceipt.items, finalReceipt.grandTotal, {
-      orderId: finalReceipt.orderId,
-      recipientName: finalReceipt.recipientName,
-      recipientPhone: finalReceipt.recipientPhone,
-      deliveryAddress: finalReceipt.deliveryAddress,
-      deliveryNotes: finalReceipt.deliveryNotes,
-      shippingMethod: finalReceipt.shippingMethod,
-      paymentMethod: finalReceipt.paymentMethod,
-      status: paidViaPayOS ? 'PAID' : 'PENDING',
-    });
+    let checkoutOk = false;
+    try {
+      checkoutOk = await onCheckoutOrder(finalReceipt.items, finalReceipt.grandTotal, {
+        orderId: finalReceipt.orderId,
+        recipientName: finalReceipt.recipientName,
+        recipientPhone: finalReceipt.recipientPhone,
+        deliveryAddress: finalReceipt.deliveryAddress,
+        deliveryNotes: finalReceipt.deliveryNotes,
+        shippingMethod: finalReceipt.shippingMethod,
+        shippingFee: finalReceipt.shippingFee || 0,
+        discountAmount: finalReceipt.discountAmount || 0,
+        paymentMethod: paidViaPayOS ? 'PAYOS' : finalReceipt.paymentMethod,
+        paymentStatus: paidViaPayOS ? 'PAID' : 'UNPAID',
+        payosOrderCode: finalReceipt.payosOrderCode || null,
+        status: paidViaPayOS ? 'PAID' : 'PENDING',
+      });
+    } catch (err) {
+      checkoutOk = false;
+    }
     if (checkoutOk === false) {
+      finalizingOrderKeysRef.current.delete(lockKey);
       return;
     }
 
-    const orderedIds = new Set(finalReceipt.items.map(item => item.id));
+    const orderedIds = new Set(finalReceipt.items.map(item => item.id).filter(Boolean));
+    const orderedSkus = new Set(
+      finalReceipt.items.map(item => String(item.sku || '').trim().toLowerCase()).filter(Boolean)
+    );
     setCompletedOrderReceipt(finalReceipt);
     setPayosEmbedded(null);
     try { localStorage.removeItem('petcare_pending_payos'); } catch (e) {}
-    setCart(prev => prev.filter(item => !orderedIds.has(item.id)));
-    setSelectedCartIds([]);
+    setCart(prev =>
+      prev.filter(item => {
+        if (orderedIds.has(item.id)) return false;
+        const sku = String(item.sku || '').trim().toLowerCase();
+        if (sku && orderedSkus.has(sku)) return false;
+        return true;
+      })
+    );
+    setSelectedCartIds(prev => prev.filter(id => !orderedIds.has(id)));
     setDiscountPercent(0);
     setPromoCode('');
     setTempOrderCode('ORD-' + Math.floor(100000 + Math.random() * 900000));
@@ -1236,6 +1301,7 @@ export default function CustomerPortal({
   const checkEmbeddedPayOSStatus = async (sessionOverride = null, { silent = false } = {}) => {
     const active = sessionOverride || payosEmbedded;
     if (!active?.orderCode) return;
+    if (finalizingOrderKeysRef.current.has(`PAYOS:${active.orderCode}`)) return;
     if (!silent) setPayosChecking(true);
     try {
       const res = await apiService.getPayOSStatus(active.orderCode);
@@ -4412,7 +4478,7 @@ export default function CustomerPortal({
                     {myOrders.length} đơn hàng
                   </div>
                   <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '2px' }}>
-                    {myOrders.filter(o => ['DELIVERED', 'PAID', 'COMPLETED'].includes(o.status)).length} đơn đã hoàn tất
+                    {myOrders.filter(o => isCompletedOrderStatus(o.status)).length} đơn đã giao hoàn tất
                   </div>
                 </div>
                 <div className="glass-card" style={{ padding: '1rem 1.15rem', borderLeft: '4px solid #0284c7' }}>
@@ -4631,10 +4697,11 @@ export default function CustomerPortal({
                 onChange={(e) => setHistoryOrderStatus(e.target.value)}
               >
                 <option value="ALL">Tất cả đơn hàng</option>
-                <option value="DELIVERED">Đã giao hàng</option>
-                <option value="PAID">Đã thanh toán</option>
-                <option value="CONFIRMED">Đã xác nhận</option>
                 <option value="PENDING">Chờ xác nhận</option>
+                <option value="CONFIRMED">Đã xác nhận</option>
+                <option value="PAID">Đã thanh toán</option>
+                <option value="SHIPPED">Đang giao hàng</option>
+                <option value="COMPLETED">Đã giao hàng</option>
                 <option value="CANCELLED">Đã hủy</option>
               </select>
             </div>
@@ -4649,39 +4716,110 @@ export default function CustomerPortal({
                   <th>Tổng Tiền</th>
                   <th>Ngày Đặt</th>
                   <th>Trạng Thái</th>
+                  <th>Thao Tác</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredMyOrders.length === 0 ? (
-                  <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>Chưa có đơn hàng nào phù hợp.</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>Chưa có đơn hàng nào phù hợp.</td></tr>
                 ) : (
-                  filteredMyOrders.map((order) => (
+                  filteredMyOrders.map((order) => {
+                    const statusMeta = getOrderStatusMeta(order.status);
+                    const payBadge = getPaymentStatusBadge(order);
+                    const online = isOnlinePayment(order.paymentMethod);
+                    const canSelfCancel = order.status === 'PENDING' && !online && order.paymentStatus !== 'PAID';
+                    const isPaidOnlineWaiting = order.status === 'PAID';
+                    const cancelInfo = order.status === 'CANCELLED' ? parseCancellationNote(order) : null;
+                    return (
                     <tr key={order.id}>
                       <td><strong>{order.id}</strong></td>
-                      <td style={{ maxWidth: '320px', fontSize: '0.84rem' }}>{order.items}</td>
+                      <td style={{ maxWidth: '300px', fontSize: '0.84rem' }}>{order.items}</td>
                       <td style={{ fontSize: '0.78rem', color: '#475569' }}>
-                        <div style={{ fontWeight: 700, color: '#0369a1' }}>{order.paymentMethod || 'Tiền Mặt COD'}</div>
-                        <div>{order.shippingMethod || 'Tiêu Chuẩn'}</div>
+                        <div style={{ fontWeight: 700, color: online ? '#4338ca' : '#0369a1', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                          <span>{order.paymentMethod || 'Tiền Mặt COD'}</span>
+                          <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '1px 6px', borderRadius: '999px', background: payBadge.bg, color: payBadge.color }}>
+                            {payBadge.label}
+                          </span>
+                        </div>
+                        <div style={{ marginTop: '2px', color: '#64748b' }}>{order.shippingMethod || 'Giao Tiêu Chuẩn'}</div>
                       </td>
-                      <td style={{ color: '#059669', fontWeight: 800, whiteSpace: 'nowrap' }}>{Number(order.total || 0).toLocaleString('vi-VN')} đ</td>
+                      <td style={{ color: order.status === 'CANCELLED' ? '#94a3b8' : '#059669', fontWeight: 800, whiteSpace: 'nowrap', textDecoration: order.status === 'CANCELLED' ? 'line-through' : 'none' }}>
+                        {Number(order.total || 0).toLocaleString('vi-VN')} đ
+                      </td>
                       <td style={{ whiteSpace: 'nowrap', fontSize: '0.82rem', color: '#64748b' }}>{order.date}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>
-                        <span className={`badge ${['DELIVERED', 'PAID', 'COMPLETED'].includes(order.status) ? 'badge-success' : order.status === 'CONFIRMED' ? 'badge-info' : order.status === 'CANCELLED' ? 'badge-danger' : 'badge-pending'}`}>
-                          {order.status === 'DELIVERED'
-                            ? 'Đã giao hàng'
-                            : order.status === 'PAID'
-                              ? 'Đã thanh toán'
-                              : order.status === 'CONFIRMED'
-                                ? 'Đã xác nhận'
-                                : order.status === 'PENDING'
-                                  ? 'Chờ xác nhận'
-                                  : order.status === 'CANCELLED'
-                                    ? 'Đã hủy'
-                                    : order.status}
+                        <span className={`badge ${statusMeta.badge}`}>
+                          {statusMeta.label}
                         </span>
                       </td>
+                      <td style={{ minWidth: '140px' }}>
+                        {canSelfCancel && onCancelOrder ? (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ padding: '0.35rem 0.68rem', fontSize: '0.76rem', color: '#dc2626', borderColor: 'rgba(248, 113, 113, 0.45)', whiteSpace: 'nowrap' }}
+                            onClick={async () => {
+                              const reason = await cancelReasonModal(
+                                `Bạn có chắc chắn muốn hủy đơn hàng #${String(order.id).slice(-6)} (${order.items})? Tồn kho sản phẩm sẽ được hoàn lại tự động.`,
+                                'Xác Nhận Hủy Đơn Hàng',
+                                {
+                                  actorTag: '👤 Hủy từ phía Khách hàng',
+                                  label: 'Lý do hủy đơn hàng (bắt buộc) *',
+                                  placeholder: 'Vui lòng cho Petzera biết lý do hủy đơn...',
+                                  suggestions: CUSTOMER_ORDER_CANCEL_REASONS,
+                                  confirmText: 'Xác Nhận Hủy Đơn',
+                                  cancelText: 'Giữ Lại Đơn',
+                                }
+                              );
+                              if (reason) {
+                                onCancelOrder(order.id, reason);
+                              }
+                            }}
+                          >
+                            Hủy Đơn
+                          </button>
+                        ) : isPaidOnlineWaiting ? (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ padding: '0.32rem 0.62rem', fontSize: '0.73rem', color: '#4338ca', borderColor: '#c7d2fe', background: '#eef2ff', whiteSpace: 'nowrap' }}
+                            onClick={() => {
+                              toast.info(
+                                `Đơn #${String(order.id).slice(-6)} đã thanh toán Online qua payOS. Vui lòng liên hệ Zalo hoặc Hotline ${CONTACT_INFO.phoneDisplay} kèm mã đơn để nhân viên đối soát và hoàn tiền nhanh chóng!`,
+                                'Hỗ Trợ Hủy & Hoàn Tiền',
+                                { duration: 7000 }
+                              );
+                              openZaloQrModal();
+                            }}
+                          >
+                            Hỗ trợ hoàn/hủy
+                          </button>
+                        ) : order.status === 'CANCELLED' ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', maxWidth: '200px' }}>
+                            <span style={{ fontSize: '0.71rem', fontWeight: 700, color: cancelInfo?.actorType === 'CUSTOMER' ? '#b45309' : '#b91c1c' }}>
+                              {cancelInfo?.actorType === 'CUSTOMER'
+                                ? '👤 Khách hàng hủy'
+                                : cancelInfo?.actorType === 'ADMIN' || cancelInfo?.actorType === 'STAFF'
+                                  ? `🛡️ ${cancelInfo.actorBadge}`
+                                  : '🚫 Đã hủy đơn'}
+                            </span>
+                            {cancelInfo?.hasReason && (
+                              <span style={{ fontSize: '0.72rem', color: '#64748b', lineHeight: 1.35 }}>
+                                Lý do: {cancelInfo.reason}
+                              </span>
+                            )}
+                          </div>
+                        ) : isCompletedOrderStatus(order.status) ? (
+                          <span style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 700, whiteSpace: 'nowrap' }}>✓ Hoàn tất</span>
+                        ) : order.status === 'SHIPPED' ? (
+                          <span style={{ fontSize: '0.76rem', color: '#ea580c', fontWeight: 600, whiteSpace: 'nowrap' }}>Đang giao hàng</span>
+                        ) : (
+                          <span style={{ fontSize: '0.76rem', color: '#0284c7', fontWeight: 600, whiteSpace: 'nowrap' }}>Shop đang xử lý</span>
+                        )}
+                      </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
